@@ -1,0 +1,630 @@
+{
+  "version": "2026.12-f0.3",
+  "estado": "borrador",
+  "descripcion": "Matriz de reglas del predimensionado estructural. Cada regla declara su fuente y su estado. Ninguna regla esta validada por ingeniero todavia: la app debe mostrar el sello ORIENTATIVO.",
+  "reglas": {
+    "carga.pesoConcretoArmado": {
+      "valor": 2400,
+      "unidad": "kg/m3",
+      "fuente": "Peso volumetrico usual del concreto armado",
+      "norma": "Practica de obra; RNE E.020",
+      "estado": "por-validar"
+    },
+    "carga.pesoAlbanileria": {
+      "valor": 1800,
+      "unidad": "kg/m3",
+      "fuente": "Peso volumetrico de albanileria de ladrillo King Kong con mortero",
+      "norma": "Practica de obra; RNE E.020",
+      "estado": "por-validar"
+    },
+    "carga.pesoLosaAligerada": {
+      "valor": [
+        { "espesor": 17, "peso": 280 },
+        { "espesor": 20, "peso": 300 },
+        { "espesor": 22, "peso": 320 },
+        { "espesor": 25, "peso": 350 },
+        { "espesor": 30, "peso": 420 }
+      ],
+      "unidad": "kg/m2",
+      "fuente": "Peso propio de losa aligerada armada en una direccion, vigueta de 0.10 m cada 0.40 m y capa de compresion de 0.05 m; incluye concreto y bloques de aligeramiento",
+      "norma": "RNE E.020, Anexo 1 (pesos unitarios)",
+      "estado": "por-validar"
+    },
+    "carga.acabadosPiso": {
+      "valor": 100,
+      "unidad": "kg/m2",
+      "fuente": "Contrapiso, piso terminado y cielo raso",
+      "norma": "Estimacion de obra; RNE E.020",
+      "estado": "por-validar"
+    },
+    "carga.tabiques": {
+      "valor": 100,
+      "unidad": "kg/m2",
+      "fuente": "Tabiques y divisiones livianas sobre la losa",
+      "norma": "Estimacion de obra; RNE E.020",
+      "estado": "por-validar"
+    },
+    "carga.acabadosMuro": {
+      "valor": 80,
+      "unidad": "kg/m2",
+      "fuente": "Tarrajeo y pintura en ambas caras del muro",
+      "norma": "Estimacion de obra",
+      "estado": "por-validar"
+    },
+    "carga.vivaVivienda": {
+      "valor": 200,
+      "unidad": "kg/m2",
+      "fuente": "Sobrecarga de uso para viviendas",
+      "norma": "RNE E.020, Tabla 1",
+      "estado": "por-validar"
+    },
+    "carga.vivaEscalera": {
+      "valor": 300,
+      "unidad": "kg/m2",
+      "fuente": "Sobrecarga de uso para corredores y escaleras de vivienda",
+      "norma": "RNE E.020, Tabla 1",
+      "estado": "por-validar"
+    },
+    "carga.vivaAzotea": {
+      "valor": 100,
+      "unidad": "kg/m2",
+      "fuente": "Sobrecarga de uso para azoteas no accesibles",
+      "norma": "RNE E.020, Tabla 1",
+      "estado": "por-validar"
+    },
+    "carga.mayoracionMuerta": {
+      "valor": 1.4,
+      "unidad": "adimensional",
+      "fuente": "Combinacion de gravedad para estado limite ultimo",
+      "norma": "RNE E.060",
+      "estado": "por-validar"
+    },
+    "carga.mayoracionViva": {
+      "valor": 1.7,
+      "unidad": "adimensional",
+      "fuente": "Combinacion de gravedad para estado limite ultimo",
+      "norma": "RNE E.060",
+      "estado": "por-validar"
+    },
+    "carga.mayoracionZapata": {
+      "valor": 1.1,
+      "unidad": "adimensional",
+      "fuente": "10% por peso propio de la zapata y relleno encima",
+      "norma": "Practica de obra",
+      "estado": "por-validar"
+    },
+    "suelo.paBlando": {
+      "valor": 0.8,
+      "unidad": "kg/cm2",
+      "fuente": "Presion admisible referencial para suelo blando; el estudio de suelos define q_adm",
+      "norma": "RNE E.050",
+      "estado": "por-validar"
+    },
+    "suelo.paIntermedio": {
+      "valor": 1.2,
+      "unidad": "kg/cm2",
+      "fuente": "Presion admisible referencial para suelo intermedio; el estudio de suelos define q_adm",
+      "norma": "RNE E.050",
+      "estado": "por-validar"
+    },
+    "suelo.paDuro": {
+      "valor": 2.0,
+      "unidad": "kg/cm2",
+      "fuente": "Presion admisible referencial para suelo duro; el estudio de suelos define q_adm",
+      "norma": "RNE E.050",
+      "estado": "por-validar"
+    },
+    "losa.espesores": {
+      "valor": [
+        { "luzMax": 4.0, "esp": 17 },
+        { "luzMax": 5.5, "esp": 22 },
+        { "luzMax": 6.5, "esp": 25 },
+        { "luzMax": 7.5, "esp": 30 }
+      ],
+      "unidad": "cm",
+      "fuente": "Peralte de losa aligerada h = L/25 para luz de vigueta; tabla de obra",
+      "norma": "RNE E.060 (deflexion); confirmar con plano estructural",
+      "estado": "por-validar"
+    },
+    "losa.luzMaxima": {
+      "valor": 7.5,
+      "unidad": "m",
+      "fuente": "Luz maxima habitual de vigueta para losa aligerada",
+      "norma": "Practica de obra; RNE E.060",
+      "estado": "por-validar"
+    },
+    "losa.espesorMinimo": {
+      "valor": 17,
+      "unidad": "cm",
+      "fuente": "Espesor minimo de losa aligerada en vivienda",
+      "norma": "Practica de obra; RNE E.060",
+      "estado": "por-validar"
+    },
+    "losa.espesorMaximo": {
+      "valor": 30,
+      "unidad": "cm",
+      "fuente": "Espesor maximo de la tabla de losa aligerada",
+      "norma": "Practica de obra; RNE E.060",
+      "estado": "por-validar"
+    },
+    "losa.separacionViguetas": {
+      "valor": 0.4,
+      "unidad": "m",
+      "fuente": "Separacion maxima entre ejes de viguetas",
+      "norma": "Practica de obra",
+      "estado": "por-validar"
+    },
+    "losa.avisoDeflexionEspesor": {
+      "valor": 22,
+      "unidad": "cm",
+      "fuente": "Espesor de losa que queda cerca del limite de 5.5 m; conviene revisar deflexion",
+      "norma": "RNE E.060 (deflexion); criterio conservador por validar",
+      "estado": "por-validar"
+    },
+    "losa.avisoDeflexionLuz": {
+      "valor": 5.0,
+      "unidad": "m",
+      "fuente": "Luz a partir de la cual una losa de 22 cm se acerca al limite de la tabla practica",
+      "norma": "RNE E.060 (deflexion); criterio conservador por validar",
+      "estado": "por-validar"
+    },
+    "viga.bConfinada": {
+      "valor": 13,
+      "unidad": "cm",
+      "fuente": "Ancho de solera igual al espesor del muro de soga",
+      "norma": "RNE E.070",
+      "estado": "por-validar"
+    },
+    "viga.bPorticos": {
+      "valor": 25,
+      "unidad": "cm",
+      "fuente": "Ancho minimo de viga en porticos sismorresistentes",
+      "norma": "RNE E.060",
+      "estado": "por-validar"
+    },
+    "viga.hMinimaConfinada": {
+      "valor": 20,
+      "unidad": "cm",
+      "fuente": "Peralte minimo de solera de confinamiento",
+      "norma": "RNE E.070",
+      "estado": "por-validar"
+    },
+    "viga.hMinimaPorticos": {
+      "valor": 40,
+      "unidad": "cm",
+      "fuente": "Peralte minimo usual para viga de portico en vivienda",
+      "norma": "RNE E.060",
+      "estado": "por-validar"
+    },
+    "viga.divisorDeflexionConfinada": {
+      "valor": 16,
+      "unidad": "adimensional",
+      "fuente": "Peralte h >= L/16 para no superar la deflexion admisible",
+      "norma": "RNE E.060",
+      "estado": "por-validar"
+    },
+    "viga.divisorDeflexionPorticos": {
+      "valor": 12,
+      "unidad": "adimensional",
+      "fuente": "Peralte h >= L/12 para viga continua de portico",
+      "norma": "RNE E.060",
+      "estado": "por-validar"
+    },
+    "viga.luzMaximaConfinada": {
+      "valor": 5.0,
+      "unidad": "m",
+      "fuente": "Luz maxima de la envolvente de vivienda confinada de 1-2 pisos",
+      "norma": "Practica de obra; RNE E.070",
+      "estado": "por-validar"
+    },
+    "viga.luzMaximaPorticos": {
+      "valor": 6.0,
+      "unidad": "m",
+      "fuente": "Luz maxima de la envolvente de porticos de vivienda",
+      "norma": "Practica de obra; RNE E.060",
+      "estado": "por-validar"
+    },
+    "viga.hMaxima": {
+      "valor": 60,
+      "unidad": "cm",
+      "fuente": "Peralte maximo razonable para vivienda de 1-2 pisos",
+      "norma": "Practica de obra",
+      "estado": "por-validar"
+    },
+    "viga.redondeo": {
+      "valor": 5,
+      "unidad": "cm",
+      "fuente": "Redondeo comercial del peralte",
+      "norma": "Practica de obra",
+      "estado": "por-validar"
+    },
+    "viga.recubrimiento": {
+      "valor": 4,
+      "unidad": "cm",
+      "fuente": "Recubrimiento para vigas y columnas",
+      "norma": "RNE E.060",
+      "estado": "por-validar"
+    },
+    "columna.bMinimaConfinada": {
+      "valor": 13,
+      "unidad": "cm",
+      "fuente": "Ancho de columna de confinamiento igual al muro de soga",
+      "norma": "RNE E.070",
+      "estado": "por-validar"
+    },
+    "columna.hMinimaConfinada": {
+      "valor": 25,
+      "unidad": "cm",
+      "fuente": "Peralte minimo usual de columna de confinamiento",
+      "norma": "RNE E.070",
+      "estado": "por-validar"
+    },
+    "columna.hConfinadaLuzMayor": {
+      "valor": 30,
+      "unidad": "cm",
+      "fuente": "Peralte de columna de confinamiento para 2 pisos con luz mayor a 4 m",
+      "norma": "Practica de obra; RNE E.070",
+      "estado": "por-validar"
+    },
+    "columna.ladoMinimoPorticos": {
+      "valor": 25,
+      "unidad": "cm",
+      "fuente": "Dimensión minima de columna en porticos sismorresistentes",
+      "norma": "RNE E.060",
+      "estado": "por-validar"
+    },
+    "columna.factorFc": {
+      "valor": 0.25,
+      "unidad": "adimensional",
+      "fuente": "Predimensionado axial Ag >= Pu / (0.25 f'c) para columnas con cuantia cercana a 1%",
+      "norma": "RNE E.060 (criterio de predimensionado)",
+      "estado": "por-validar"
+    },
+    "columna.redondeo": {
+      "valor": 5,
+      "unidad": "cm",
+      "fuente": "Redondeo comercial de la seccion",
+      "norma": "Practica de obra",
+      "estado": "por-validar"
+    },
+    "columna.ladoMaximo": {
+      "valor": 60,
+      "unidad": "cm",
+      "fuente": "Dimensión maxima razonable para vivienda de 1-2 pisos",
+      "norma": "Practica de obra",
+      "estado": "por-validar"
+    },
+    "columna.nVarMinima": {
+      "valor": 4,
+      "unidad": "unidad",
+      "fuente": "Numero minimo de barras longitudinales de confinamiento",
+      "norma": "RNE E.070",
+      "estado": "por-validar"
+    },
+    "columna.nVarConfinada2PisosLuzMayor": {
+      "valor": 6,
+      "unidad": "unidad",
+      "fuente": "6 barras de 3/8 para 2 pisos con luz entre 4 y 5 m",
+      "norma": "Practica de obra",
+      "estado": "por-validar"
+    },
+    "columna.dVarConfinada1Piso": {
+      "valor": "3/8",
+      "unidad": "pulg",
+      "fuente": "Varilla longitudinal para columna de confinamiento de 1 piso",
+      "norma": "Practica de obra; RNE E.070",
+      "estado": "por-validar"
+    },
+    "columna.dVarConfinada2Pisos": {
+      "valor": "1/2",
+      "unidad": "pulg",
+      "fuente": "Varilla longitudinal para columna de confinamiento de 2 pisos con luz <= 4 m",
+      "norma": "Practica de obra; RNE E.070",
+      "estado": "por-validar"
+    },
+    "columna.dVarConfinada2PisosLuzMayor": {
+      "valor": "3/8",
+      "unidad": "pulg",
+      "fuente": "6 barras de 3/8 para 2 pisos con luz entre 4 y 5 m",
+      "norma": "Practica de obra",
+      "estado": "por-validar"
+    },
+    "columna.dVarPorticos": {
+      "valor": "5/8",
+      "unidad": "pulg",
+      "fuente": "Varilla longitudinal referencial para columna de portico",
+      "norma": "Practica de obra; RNE E.060",
+      "estado": "por-validar"
+    },
+    "columna.nVarPorticos": {
+      "valor": 6,
+      "unidad": "unidad",
+      "fuente": "Numero referencial de barras para columna de portico",
+      "norma": "Practica de obra; RNE E.060",
+      "estado": "por-validar"
+    },
+    "columna.dEstribo": {
+      "valor": "1/4",
+      "unidad": "pulg",
+      "fuente": "Estribo minimo para columnas de vivienda",
+      "norma": "RNE E.070 / E.060",
+      "estado": "por-validar"
+    },
+    "muro.espesorSoga": {
+      "valor": 0.13,
+      "unidad": "m",
+      "fuente": "Muro de soga con ladrillo King Kong 18 huecos",
+      "norma": "RNE E.070",
+      "estado": "por-validar"
+    },
+    "muro.espesorMinimo": {
+      "valor": 0.13,
+      "unidad": "m",
+      "fuente": "Espesor minimo de muro portante de soga",
+      "norma": "RNE E.070",
+      "estado": "por-validar"
+    },
+    "muro.esbeltezMaxima": {
+      "valor": 20,
+      "unidad": "adimensional",
+      "fuente": "Esbeltez maxima H/e de muros de albanileria",
+      "norma": "RNE E.070",
+      "estado": "por-validar"
+    },
+    "muro.esbeltezAviso": {
+      "valor": 17,
+      "unidad": "adimensional",
+      "fuente": "Umbral de aviso antes del limite de esbeltez 20",
+      "norma": "Practica de obra; RNE E.070",
+      "estado": "por-validar"
+    },
+    "muro.densidadMinimaDenominador": {
+      "valor": 56,
+      "unidad": "adimensional",
+      "fuente": "Denominador de la formula 19.2b de E.070: suma L*t / Ap >= Z*U*S*N / 56",
+      "norma": "RNE E.070 Art. 19.2b",
+      "estado": "por-validar"
+    },
+    "muro.longitudMinimaPortante": {
+      "valor": 1.2,
+      "unidad": "m",
+      "fuente": "Longitud minima de muro para que su area de corte aporte a la densidad; criterio usual de E.070",
+      "norma": "RNE E.070; criterio de San Bartolome",
+      "estado": "por-validar"
+    },
+    "muro.densidadAviso": {
+      "valor": 0.9,
+      "unidad": "adimensional",
+      "fuente": "Si la densidad queda entre 90% y 100% del minimo, se avisa antes de derivar a ingeniero",
+      "norma": "Criterio de producto; RNE E.070",
+      "estado": "por-validar"
+    },
+    "sismo.zonaZ": {
+      "valor": [
+        { "zona": 1, "z": 0.10 },
+        { "zona": 2, "z": 0.25 },
+        { "zona": 3, "z": 0.35 },
+        { "zona": 4, "z": 0.45 }
+      ],
+      "unidad": "adimensional",
+      "fuente": "Factor de zona Z de la NTE E.030 2018, Tabla 1",
+      "norma": "RNE E.030 (RM-355-2018)",
+      "estado": "por-validar"
+    },
+    "sismo.factorUsoVivienda": {
+      "valor": 1.0,
+      "unidad": "adimensional",
+      "fuente": "Factor de importancia U para vivienda comun",
+      "norma": "RNE E.030 (RM-355-2018)",
+      "estado": "por-validar"
+    },
+    "sismo.factorSuelo": {
+      "valor": {
+        "4": { "S0": 0.80, "S1": 1.00, "S2": 1.05, "S3": 1.10 },
+        "3": { "S0": 0.80, "S1": 1.00, "S2": 1.15, "S3": 1.20 },
+        "2": { "S0": 0.80, "S1": 1.00, "S2": 1.20, "S3": 1.40 },
+        "1": { "S0": 0.80, "S1": 1.00, "S2": 1.60, "S3": 2.00 }
+      },
+      "unidad": "adimensional",
+      "fuente": "Factor de amplificacion del suelo S de la NTE E.030 2018, Tabla 3",
+      "norma": "RNE E.030 (RM-355-2018)",
+      "estado": "por-validar"
+    },
+    "cimiento.profundidadMinima": {
+      "valor": 0.8,
+      "unidad": "m",
+      "fuente": "Profundidad minima de zanja para cimiento corrido en vivienda",
+      "norma": "RNE E.050 / practica de obra",
+      "estado": "por-validar"
+    },
+    "cimiento.anchoMinimoCorrido": {
+      "valor": 0.5,
+      "unidad": "m",
+      "fuente": "Ancho minimo de cimiento corrido",
+      "norma": "Practica de obra; RNE E.050",
+      "estado": "por-validar"
+    },
+    "cimiento.anchoMaximoCorrido": {
+      "valor": 0.9,
+      "unidad": "m",
+      "fuente": "Ancho maximo de cimiento corrido dentro de la envolvente",
+      "norma": "Practica de obra; RNE E.050",
+      "estado": "por-validar"
+    },
+    "cimiento.zapataLadoMinimo": {
+      "valor": 0.9,
+      "unidad": "m",
+      "fuente": "Lado minimo de zapata aislada en vivienda",
+      "norma": "Practica de obra; RNE E.050",
+      "estado": "por-validar"
+    },
+    "cimiento.zapataLadoMaximo": {
+      "valor": 2.5,
+      "unidad": "m",
+      "fuente": "Lado maximo de zapata aislada dentro de la envolvente",
+      "norma": "Practica de obra; RNE E.050",
+      "estado": "por-validar"
+    },
+    "cimiento.espesorZapata": {
+      "valor": 0.4,
+      "unidad": "m",
+      "fuente": "Espesor inicial de zapata aislada",
+      "norma": "Practica de obra; RNE E.060",
+      "estado": "por-validar"
+    },
+    "cimiento.sobrecimiento": {
+      "valor": 0.15,
+      "unidad": "m",
+      "fuente": "Espesor de sobrecimiento",
+      "norma": "Practica de obra",
+      "estado": "por-validar"
+    },
+    "cimiento.redondeo": {
+      "valor": 0.05,
+      "unidad": "m",
+      "fuente": "Redondeo comercial del ancho de cimiento",
+      "norma": "Practica de obra",
+      "estado": "por-validar"
+    },
+    "escalera.huellaMinima": {
+      "valor": 25,
+      "unidad": "cm",
+      "fuente": "Huella minima normativa",
+      "norma": "RNE A.010 Art. 29 / A.020 Art. 15",
+      "estado": "por-validar"
+    },
+    "escalera.huellaMaxima": {
+      "valor": 30,
+      "unidad": "cm",
+      "fuente": "Huella maxima recomendada para vivienda",
+      "norma": "Practica de obra; RNE A.020",
+      "estado": "por-validar"
+    },
+    "escalera.huellaRecomendada": {
+      "valor": 27,
+      "unidad": "cm",
+      "fuente": "Huella tipica de vivienda",
+      "norma": "Practica de obra; RNE A.020",
+      "estado": "por-validar"
+    },
+    "escalera.contrahuellaMaxima": {
+      "valor": 18,
+      "unidad": "cm",
+      "fuente": "Contrahuella maxima normativa",
+      "norma": "RNE A.010 Art. 29 / A.020 Art. 15",
+      "estado": "por-validar"
+    },
+    "escalera.anchoMinimo": {
+      "valor": 0.9,
+      "unidad": "m",
+      "fuente": "Ancho libre minimo de escalera de vivienda",
+      "norma": "RNE A.020",
+      "estado": "por-validar"
+    },
+    "escalera.anchoMaximo": {
+      "valor": 1.2,
+      "unidad": "m",
+      "fuente": "Ancho maximo usual de escalera de vivienda",
+      "norma": "Practica de obra; RNE A.020",
+      "estado": "por-validar"
+    },
+    "escalera.blondelMinimo": {
+      "valor": 60,
+      "unidad": "cm",
+      "fuente": "Regla de Blondel: 2 contrahuellas + 1 huella",
+      "norma": "Practica de obra; RNE A.020",
+      "estado": "por-validar"
+    },
+    "escalera.blondelMaximo": {
+      "valor": 64,
+      "unidad": "cm",
+      "fuente": "Regla de Blondel: 2 contrahuellas + 1 huella",
+      "norma": "Practica de obra; RNE A.020",
+      "estado": "por-validar"
+    },
+    "escalera.lanzaMinima": {
+      "valor": 12,
+      "unidad": "cm",
+      "fuente": "Espesor minimo de losa de escalera",
+      "norma": "Practica de obra; RNE E.060",
+      "estado": "por-validar"
+    },
+    "escalera.lanzaMaxima": {
+      "valor": 20,
+      "unidad": "cm",
+      "fuente": "Espesor maximo usual de losa de escalera",
+      "norma": "Practica de obra; RNE E.060",
+      "estado": "por-validar"
+    },
+    "escalera.lanzaPorDefecto": {
+      "valor": 15,
+      "unidad": "cm",
+      "fuente": "Espesor tipico de losa de escalera",
+      "norma": "Practica de obra; RNE E.060",
+      "estado": "por-validar"
+    },
+    "escalera.alturaMaximaTramo": {
+      "valor": 3.5,
+      "unidad": "m",
+      "fuente": "Altura maxima de un tramo sin descanso",
+      "norma": "Practica de obra; RNE A.020",
+      "estado": "por-validar"
+    },
+    "envolvente.pisosMaximos": {
+      "valor": 2,
+      "unidad": "pisos",
+      "fuente": "Envolvente de la app: casa de 1-2 pisos",
+      "norma": "Decision de producto",
+      "estado": "por-validar"
+    },
+    "envolvente.alturaPisoMinima": {
+      "valor": 2.2,
+      "unidad": "m",
+      "fuente": "Altura minima de piso para vivienda",
+      "norma": "RNE A.010",
+      "estado": "por-validar"
+    },
+    "envolvente.alturaPisoMaxima": {
+      "valor": 4.0,
+      "unidad": "m",
+      "fuente": "Altura maxima de piso dentro de la envolvente",
+      "norma": "Decision de producto",
+      "estado": "por-validar"
+    },
+    "envolvente.relacionPlantaAviso": {
+      "valor": 3.0,
+      "unidad": "adimensional",
+      "fuente": "Relacion largo/ancho a partir de la cual conviene revisar torsion",
+      "norma": "RNE E.030 (regularidad)",
+      "estado": "por-validar"
+    },
+    "envolvente.relacionPlantaMaxima": {
+      "valor": 4.0,
+      "unidad": "adimensional",
+      "fuente": "Relacion largo/ancho fuera de la envolvente de planta regular",
+      "norma": "RNE E.030 (regularidad)",
+      "estado": "por-validar"
+    },
+    "envolvente.relacionPanosAviso": {
+      "valor": 1.5,
+      "unidad": "adimensional",
+      "fuente": "Relacion entre el paño mayor y el menor antes de revisar torsion",
+      "norma": "RNE E.030 (regularidad)",
+      "estado": "por-validar"
+    },
+    "envolvente.relacionPanosMaxima": {
+      "valor": 2.5,
+      "unidad": "adimensional",
+      "fuente": "Relacion entre el paño mayor y el menor fuera de la envolvente",
+      "norma": "RNE E.030 (regularidad)",
+      "estado": "por-validar"
+    },
+    "envolvente.panosMaximos": {
+      "valor": 12,
+      "unidad": "panos",
+      "fuente": "Maximo de panos por direccion para el MVP",
+      "norma": "Decision de producto",
+      "estado": "por-validar"
+    }
+  }
+}

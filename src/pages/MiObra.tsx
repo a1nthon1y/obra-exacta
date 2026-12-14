@@ -43,6 +43,8 @@ export const MiObra: React.FC<{ onIrCalculadoras: () => void }> = ({ onIrCalcula
   const proyectoActivoId = useObraStore(s => s.proyectoActivoId);
   const pisoActivo = useObraStore(s => s.pisoActivo);
   const comprados = useObraStore(s => s.comprados);
+  const contexto = useObraStore(s => s.contexto);
+  const casa = useObraStore(s => s.casa);
   const quitarEtapa = useObraStore(s => s.quitarEtapa);
   const setPrecio = useObraStore(s => s.setPrecio);
   const quitarPrecio = useObraStore(s => s.quitarPrecio);
@@ -226,7 +228,7 @@ export const MiObra: React.FC<{ onIrCalculadoras: () => void }> = ({ onIrCalcula
   }
 
   function exportarRespaldo() {
-    const json = serializarRespaldo({ etapas, precios, proyectos, proyectoActivoId, pisoActivo, comprados });
+    const json = serializarRespaldo({ etapas, precios, proyectos, proyectoActivoId, pisoActivo, comprados, contexto, casa });
     const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -238,7 +240,7 @@ export const MiObra: React.FC<{ onIrCalculadoras: () => void }> = ({ onIrCalcula
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setRespaldoMsg({
       tipo: 'ok',
-      texto: `Respaldo descargado con ${etapas.length} partida(s), ${proyectos.length} proyecto(s) y ${Object.keys(comprados).length} compra(s) marcada(s).`,
+      texto: `Respaldo descargado con ${etapas.length} partida(s), ${proyectos.length} proyecto(s), el modelo de casa y ${Object.keys(comprados).length} compra(s) marcada(s).`,
     });
   }
 
@@ -268,7 +270,7 @@ export const MiObra: React.FC<{ onIrCalculadoras: () => void }> = ({ onIrCalcula
         : '';
       setRespaldoMsg({
         tipo: 'ok',
-        texto: `Respaldo importado: ${parsed.data.etapas.length} partida(s), ${parsed.data.proyectos.length} proyecto(s)${compradosTexto} y ${Object.keys(parsed.data.precios).length} precio(s) propios.`,
+        texto: `Respaldo importado: ${parsed.data.etapas.length} partida(s), ${parsed.data.proyectos.length} proyecto(s)${compradosTexto}, ${parsed.data.casa ? 'modelo de casa' : 'sin modelo de casa'} y ${Object.keys(parsed.data.precios).length} precio(s) propios.`,
       });
     } catch {
       setRespaldoMsg({ tipo: 'bad', texto: 'No se pudo leer el archivo. Intenta descargarlo de nuevo.' });

@@ -1,5 +1,8 @@
 import type { EtapaGuardada, ObraDatos, ProyectoEdificio } from './obraStore';
 import type { PreciosUsuario } from './totalizar';
+import type { ContextoPredimension, PlantaCasa } from '../engine/predimensionar';
+import type { DatosCasa } from '../engine/modelo/tipos';
+import { validarDatosCasa } from '../engine/modelo/geometria';
 
 export const RESPALDO_APP = 'metra-peru' as const;
 export const RESPALDO_SCHEMA = 1;
@@ -86,6 +89,56 @@ function esListaComprados(v: unknown): v is Record<string, boolean> {
   return Object.values(v).every(valor => typeof valor === 'boolean');
 }
 
+function esPlanta(v: unknown): v is PlantaCasa {
+  if (!esObjeto(v)) return false;
+  return esNumero(v.largo) && (v.largo as number) > 0
+    && esNumero(v.ancho) && (v.ancho as number) > 0
+    && esNumero(v.nPanosX) && (v.nPanosX as number) >= 1
+    && esNumero(v.nPanosY) && (v.nPanosY as number) >= 1;
+}
+
+function esContexto(v: unknown): v is ContextoPredimension {
+  if (!esObjeto(v)) return false;
+  const pisosOk = v.pisos === 1 || v.pisos === 2;
+  const sistemaOk = v.sistema === 'confinada' || v.sistema === 'porticos';
+  const sueloOk = v.suelo === 'blando' || v.suelo === 'intermedio' || v.suelo === 'duro';
+  const numerosOk = esNumero(v.luz) && (v.luz as number) > 0
+    && esNumero(v.alturaPiso) && (v.alturaPiso as number) > 0;
+  const paOk = v.pa === undefined || (esNumero(v.pa) && (v.pa as number) > 0);
+  const plantaOk = v.planta === undefined || esPlanta(v.planta);
+  return pisosOk && sistemaOk && sueloOk && numerosOk && paOk && plantaOk;
+}
+
+function esDatosCasa(v: unknown): v is DatosCasa {
+  if (!esObjeto(v)) return false;
+  if (!esTexto(v.nombre)) return false;
+  if (v.pisos !== 1 && v.pisos !== 2) return false;
+  if (v.sistema !== 'confinada' && v.sistema !== 'porticos') return false;
+  if (!esNumero(v.largo) || (v.largo as number) <= 0) return false;
+  if (!esNumero(v.ancho) || (v.ancho as number) <= 0) return false;
+  if (!Number.isInteger(v.nPanosX) || (v.nPanosX as number) < 1) return false;
+  if (!Number.isInteger(v.nPanosY) || (v.nPanosY as number) < 1) return false;
+  if (!esNumero(v.alturaPiso) || (v.alturaPiso as number) <= 0) return false;
+  if (v.suelo !== 'blando' && v.suelo !== 'intermedio' && v.suelo !== 'duro' && v.suelo !== 'manual') {
+    return false;
+  }
+  if (v.pa !== undefined && (!esNumero(v.pa) || (v.pa as number) <= 0)) return false;
+  if (![1, 2, 3, 4].includes(v.zonaSismica as number)) return false;
+  if (typeof v.escalera !== 'boolean') return false;
+  if (![175, 210, 245, 280].includes(v.fc as number)) return false;
+  if (!esNumero(v.fy)) return false;
+
+  for (const clave of ['ejesX', 'ejesY'] as const) {
+    const ejes = v[clave];
+    if (ejes === undefined) continue;
+    if (!Array.isArray(ejes) || !ejes.every(esNumero)) return false;
+  }
+
+  // El validador del motor es la última barrera: evita que un respaldo
+  // manipulado genere un modelo con paños fuera de la envolvente.
+  return validarDatosCasa(v as unknown as DatosCasa).length === 0;
+}
+
 export function crearRespaldo(datos: ObraDatos): RespaldoObra {
   return {
     app: RESPALDO_APP,
@@ -97,6 +150,8 @@ export function crearRespaldo(datos: ObraDatos): RespaldoObra {
     proyectoActivoId: datos.proyectoActivoId,
     pisoActivo: datos.pisoActivo,
     comprados: datos.comprados,
+    contexto: datos.contexto,
+    casa: datos.casa,
   };
 }
 
@@ -152,6 +207,24 @@ export function parsearRespaldo(texto: string): ResultadoImportacion {
     comprados = raw.comprados;
   }
 
+  // Los respaldos anteriores al predimensionado no traen `contexto`.
+  let contexto: ContextoPredimension | undefined;
+  if (raw.contexto !== undefined) {
+    if (!esContexto(raw.contexto)) {
+      return { ok: false, error: 'El respaldo tiene datos de predimensionado dañados.' };
+    }
+    contexto = raw.contexto;
+  }
+
+  // Los respaldos anteriores a F2 no traen el modelo de casa completo.
+  let casa: DatosCasa | undefined;
+  if (raw.casa !== undefined) {
+    if (!esDatosCasa(raw.casa)) {
+      return { ok: false, error: 'El respaldo tiene un modelo de casa dañado.' };
+    }
+    casa = raw.casa;
+  }
+
   const precios: PreciosUsuario = {};
   for (const [id, precio] of Object.entries(raw.precios)) {
     if (!esNumero(precio) || precio < 0) {
@@ -180,6 +253,8 @@ export function parsearRespaldo(texto: string): ResultadoImportacion {
       proyectoActivoId,
       pisoActivo,
       comprados,
+      contexto,
+      casa,
     },
   };
 }

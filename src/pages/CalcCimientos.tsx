@@ -3,8 +3,15 @@ import { calcular } from '../engine/calc';
 import type { ResultadoCalculo } from '../engine/types';
 import { Resultado } from '../components/Resultado';
 import { ProyectoActivoBar } from '../components/ProyectoActivoBar';
+import { PrecargaAviso } from '../components/PrecargaAviso';
 import { ViewerCargando } from '../components/ViewerCargando';
 import { ViewerEspera } from '../components/ViewerEspera';
+import { PredimensionCard } from '../components/PredimensionCard';
+import { vistaBase, SUELO_OPCIONES } from '../components/predimensionVista';
+import { predimensionarCimiento } from '../engine/predimensionar';
+import type { PredimensionCimiento } from '../engine/predimensionar';
+import { useObraStore } from '../store/obraStore';
+import type { PrecargaCalculadora } from '../engine/modelo/precarga';
 import { getEtapa } from '../config/etapas';
 
 const etapa = getEtapa('cimientos');
@@ -17,11 +24,12 @@ const EJEMPLO: Record<string, object> = {
   cimientos: { largo: 30, ancho: 0.6, prof: 1.0, esp: 0.15, alto: 0.4, altoCimiento: 0.5 },
 };
 
-export const CalcCimientos: React.FC<{ onBack: () => void }> = ({ onBack }) => {
-  const [largo, setLargo]   = useState('');
-  const [ancho, setAncho]   = useState('');
-  const [prof, setProf]     = useState('');
-  const [esp, setEsp]       = useState('0.15');
+export const CalcCimientos: React.FC<{ onBack: () => void; precarga?: PrecargaCalculadora }> = ({ onBack, precarga }) => {
+  const pre = precarga?.etapa === 'cimientos' ? precarga.valores : null;
+  const [largo, setLargo]   = useState(() => (pre ? String(pre.largo) : ''));
+  const [ancho, setAncho]   = useState(() => (pre ? String(pre.ancho) : ''));
+  const [prof, setProf]     = useState(() => (pre ? String(pre.prof) : ''));
+  const [esp, setEsp]       = useState(() => (pre ? String(pre.esp) : '0.15'));
   const [alto, setAlto]     = useState('0.4');
   const [altoCimiento, setAltoCimiento] = useState('');
   const [campoActivo, setCampoActivo] = useState<string | null>(null);
@@ -30,7 +38,48 @@ export const CalcCimientos: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const [error, setError]   = useState('');
   const [esEjemplo, setEsEjemplo] = useState(false);
 
+  // Predimensionado compartido: el contexto se lee aquí y se escribe al aplicar.
+  const contexto = useObraStore(s => s.contexto);
+  const setContexto = useObraStore(s => s.setContexto);
+  const [predLargo, setPredLargo] = useState(() =>
+    pre
+      ? String(pre.largo)
+      : (contexto.planta ? String(2 * (contexto.planta.largo + contexto.planta.ancho)) : '')
+  );
+  const [predPisos, setPredPisos] = useState<1 | 2>(contexto.pisos);
+  const [predSuelo, setPredSuelo] = useState(contexto.suelo);
+  const [sugerencia, setSugerencia] = useState<PredimensionCimiento | null>(null);
+  const [aplicado, setAplicado] = useState(false);
+  const [predError, setPredError] = useState('');
+
   const reset = () => setEsEjemplo(false);
+
+  function sugerirMedida() {
+    setPredError(''); setSugerencia(null); setAplicado(false);
+    const largoTotal = Number(predLargo);
+    if (!largoTotal || largoTotal <= 0) {
+      setPredError('Escribe el largo total del cimiento en metros (ej. 30).');
+      return;
+    }
+    setSugerencia(predimensionarCimiento({
+      contexto: { ...contexto, pisos: predPisos, suelo: predSuelo },
+      largo: largoTotal,
+    }));
+  }
+
+  function aplicarMedida() {
+    if (!sugerencia || sugerencia.requiereIngeniero) return;
+    setLargo(String(Number(predLargo)));
+    setAncho(String(sugerencia.ancho));
+    setProf(String(sugerencia.prof));
+    setEsp(String(sugerencia.esp));
+    setAlto(String(sugerencia.alto));
+    setAltoCimiento(String(sugerencia.altoCimiento));
+    setResultado(null);
+    setEsEjemplo(false);
+    setContexto({ pisos: predPisos, suelo: predSuelo });
+    setAplicado(true);
+  }
 
   function cargarEjemplo() {
     const e = EJEMPLO.cimientos as any;
@@ -59,7 +108,70 @@ export const CalcCimientos: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
       <ProyectoActivoBar />
 
+      <PrecargaAviso precarga={precarga} />
+
       <button className="btn-ejemplo" onClick={cargarEjemplo}>📐 Ver un ejemplo</button>
+
+      <PredimensionCard
+        titulo="¿No sabes qué tan ancho va el cimiento?"
+        subtitulo="Con el largo y el tipo de suelo te damos una medida de obra para casa de 1–2 pisos."
+        onSugerir={sugerirMedida}
+        onAplicar={aplicarMedida}
+        vista={sugerencia ? vistaBase(
+          sugerencia,
+          `Ancho ${sugerencia.ancho.toFixed(2)} m · zanja ${sugerencia.prof.toFixed(2)} m`,
+          `Sobrecimiento ${sugerencia.esp} m · cimiento ${sugerencia.altoCimiento} m · carga ${sugerencia.carga.toFixed(1)} t/m`,
+        ) : null}
+        error={predError}
+        aplicado={aplicado}
+        disabled={!predLargo}
+      >
+        <div className="form-grid-2">
+          <div className="campo">
+            <label htmlFor="pred-cim-largo">Largo total del cimiento <span className="unidad">(m)</span></label>
+            <input
+              id="pred-cim-largo"
+              type="number"
+              inputMode="decimal"
+              placeholder="Ej: 30"
+              value={predLargo}
+              onChange={e => { setPredLargo(e.target.value); setSugerencia(null); setAplicado(false); }}
+            />
+          </div>
+          <div className="campo">
+            <label id="pred-cim-pisos-label">Pisos que carga</label>
+            <div className="btn-row" role="group" aria-labelledby="pred-cim-pisos-label">
+              {([1, 2] as const).map(p => (
+                <button
+                  key={p}
+                  type="button"
+                  className={`aparejo-btn ${predPisos === p ? 'active' : ''}`}
+                  style={{ flex: 1 }}
+                  onClick={() => { setPredPisos(p); setSugerencia(null); setAplicado(false); }}
+                >
+                  <span className="ap-label">{p} piso{p > 1 ? 's' : ''}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="campo">
+          <label id="pred-cim-suelo-label">Tipo de suelo</label>
+          <div className="btn-row" role="group" aria-labelledby="pred-cim-suelo-label">
+            {SUELO_OPCIONES.map(o => (
+              <button
+                key={o.valor}
+                type="button"
+                className={`aparejo-btn ${predSuelo === o.valor ? 'active' : ''}`}
+                style={{ flex: 1 }}
+                onClick={() => { setPredSuelo(o.valor); setSugerencia(null); setAplicado(false); }}
+              >
+                <span className="ap-label" style={{ fontSize: '0.72rem' }}>{o.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </PredimensionCard>
 
       {Number(largo) > 0 && Number(ancho) > 0 && Number(prof) > 0 && Number(alto) > 0 ? (
         <Suspense fallback={<ViewerCargando icon={etapa.icon} titulo={etapa.tituloVisor} />}>

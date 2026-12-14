@@ -5,6 +5,13 @@ import { Resultado } from '../components/Resultado';
 import { ProyectoActivoBar } from '../components/ProyectoActivoBar';
 import { ViewerCargando } from '../components/ViewerCargando';
 import { ViewerEspera } from '../components/ViewerEspera';
+import { PredimensionCard } from '../components/PredimensionCard';
+import { PrecargaAviso } from '../components/PrecargaAviso';
+import { vistaBase } from '../components/predimensionVista';
+import { predimensionarViga, predimensionarLosa } from '../engine/predimensionar';
+import type { PredimensionViga, PredimensionLosa } from '../engine/predimensionar';
+import type { PrecargaCalculadora } from '../engine/modelo/precarga';
+import { useObraStore } from '../store/obraStore';
 import { FC_OPCIONES, FC_AYUDA } from '../utils/fcOpciones';
 import { getEtapa } from '../config/etapas';
 
@@ -20,25 +27,66 @@ const LosaViewer3D = React.lazy(() =>
 
 const DIAMETROS = ['3/8', '1/2', '5/8', '3/4', '1/4'] as const;
 
-export const CalcVigas: React.FC<{ onBack: () => void }> = ({ onBack }) => {
-  const [b, setB]         = useState('');
-  const [h, setH]         = useState('');
-  const [luz, setLuz]     = useState('');
-  const [cant, setCant]   = useState('');
+export const CalcVigas: React.FC<{ onBack: () => void; precarga?: PrecargaCalculadora }> = ({ onBack, precarga }) => {
+  const pre = precarga?.etapa === 'vigas' ? precarga.valores : null;
+  const [b, setB]         = useState(() => (pre ? String(pre.b) : ''));
+  const [h, setH]         = useState(() => (pre ? String(pre.h) : ''));
+  const [luz, setLuz]     = useState(() => (pre ? String(pre.luz) : ''));
+  const [cant, setCant]   = useState(() => (pre ? String(pre.cant) : ''));
   const [nSup, setNSup]   = useState('2');
   const [dSup, setDSup]   = useState<string>('1/2');
   const [nInf, setNInf]   = useState('3');
   const [dInf, setDInf]   = useState<string>('1/2');
   const [dEst, setDEst]   = useState<string>('3/8');
-  const [sis, setSis]     = useState<'confinada'|'porticos'>('confinada');
+  const [sis, setSis]     = useState<'confinada'|'porticos'>(() => pre?.sis ?? 'confinada');
   const [espesorLosa, setEspesorLosa] = useState('0');
   const [avanzado, setAvanzado] = useState(false);
-  const [rec, setRec]     = useState('4');
-  const [fc, setFc]       = useState<140|175|210|245|280>(210);
+  const [rec, setRec]     = useState(() => (pre ? String(pre.rec) : '4'));
+  const [fc, setFc]       = useState<140|175|210|245|280>(() => pre?.fc ?? 210);
   const [resultado, setResultado] = useState<ResultadoCalculo | null>(null);
   const [error, setError]       = useState('');
   const [esEjemplo, setEsEjemplo] = useState(false);
   const [campoActivo, setCampoActivo] = useState<string | null>(null);
+
+  // Predimensionado: luz y sistema vienen del contexto compartido.
+  const contexto = useObraStore(s => s.contexto);
+  const setContexto = useObraStore(s => s.setContexto);
+  const [predLuz, setPredLuz] = useState(() => String(pre?.luz ?? contexto.luz));
+  const [predSis, setPredSis] = useState<'confinada' | 'porticos'>(() => pre?.sis ?? contexto.sistema);
+  const [sugerencia, setSugerencia] = useState<PredimensionViga | null>(null);
+  const [aplicado, setAplicado] = useState(false);
+  const [predError, setPredError] = useState('');
+
+  function sugerirMedida() {
+    setPredError(''); setSugerencia(null); setAplicado(false);
+    const l = Number(predLuz);
+    if (!l || l <= 0) {
+      setPredError('Escribe la luz de la viga en metros (ej. 4).');
+      return;
+    }
+    setSugerencia(predimensionarViga({
+      contexto: { ...contexto, sistema: predSis, luz: l },
+      espesorLosa: Number(espesorLosa) || 0,
+    }));
+  }
+
+  function aplicarMedida() {
+    if (!sugerencia || sugerencia.requiereIngeniero) return;
+    setB(String(sugerencia.b));
+    setH(String(sugerencia.h));
+    setLuz(String(Number(predLuz)));
+    setNSup(String(sugerencia.nSup));
+    setDSup(sugerencia.dSup);
+    setNInf(String(sugerencia.nInf));
+    setDInf(sugerencia.dInf);
+    setDEst(sugerencia.dEst);
+    setRec(String(sugerencia.rec));
+    setSis(predSis);
+    setResultado(null);
+    setEsEjemplo(false);
+    setContexto({ sistema: predSis, luz: Number(predLuz) });
+    setAplicado(true);
+  }
 
   function cargarEjemplo() {
     setB('25'); setH('40'); setLuz('4'); setCant('4');
@@ -69,7 +117,52 @@ export const CalcVigas: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
       <ProyectoActivoBar />
 
+      <PrecargaAviso precarga={precarga} />
+
       <button className="btn-ejemplo" onClick={cargarEjemplo}>📐 Ver un ejemplo</button>
+
+      <PredimensionCard
+        titulo="¿No sabes qué viga usar?"
+        subtitulo="Te damos la sección y el acero de una viga de confinamiento para casa de 1–2 pisos."
+        onSugerir={sugerirMedida}
+        onAplicar={aplicarMedida}
+        vista={sugerencia ? vistaBase(
+          sugerencia,
+          `${sugerencia.b} × ${sugerencia.h} cm`,
+          `${sugerencia.nSup} Ø ${sugerencia.dSup}" arriba · ${sugerencia.nInf} Ø ${sugerencia.dInf}" abajo · estribos Ø ${sugerencia.dEst}"`,
+        ) : null}
+        error={predError}
+        aplicado={aplicado}
+        disabled={!predLuz}
+      >
+        <div className="campo">
+          <label htmlFor="pred-vig-luz">Luz de la viga <span className="unidad">(m, entre apoyos)</span></label>
+          <input
+            id="pred-vig-luz"
+            type="number"
+            inputMode="decimal"
+            placeholder="Ej: 4"
+            value={predLuz}
+            onChange={e => { setPredLuz(e.target.value); setSugerencia(null); setAplicado(false); }}
+          />
+        </div>
+        <div className="campo">
+          <label id="pred-vig-sis-label">¿La viga está entre muros o es libre?</label>
+          <div className="btn-row" role="group" aria-labelledby="pred-vig-sis-label">
+            {([['confinada','Entre muros (confinada)'],['porticos','Libre (pórtico)']] as const).map(([v, label]) => (
+              <button
+                key={v}
+                type="button"
+                className={`aparejo-btn ${predSis === v ? 'active' : ''}`}
+                style={{ flex: 1 }}
+                onClick={() => { setPredSis(v); setSugerencia(null); setAplicado(false); }}
+              >
+                <span className="ap-label" style={{ fontSize: '0.76rem' }}>{label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </PredimensionCard>
 
       {Number(b) > 0 && Number(h) > 0 && Number(luz) > 0 ? (
         <Suspense fallback={<ViewerCargando icon={etapaVigas.icon} titulo={etapaVigas.tituloVisor} />}>
@@ -201,11 +294,14 @@ export const CalcVigas: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 };
 
 // ─── Losa ──────────────────────────────────────────────────────────────────────
-export const CalcLosa: React.FC<{ onBack: () => void }> = ({ onBack }) => {
-  const [largo, setLargo]   = useState('');
-  const [ancho, setAncho]   = useState('');
-  const [espesor, setEspesor] = useState<'auto'|17|20|22|25|30>('auto');
-  const [fc, setFc]         = useState<140|175|210|245|280>(210);
+export const CalcLosa: React.FC<{ onBack: () => void; precarga?: PrecargaCalculadora }> = ({ onBack, precarga }) => {
+  const pre = precarga?.etapa === 'losa' ? precarga.valores : null;
+  const [largo, setLargo]   = useState(() => (pre ? String(pre.largo) : ''));
+  const [ancho, setAncho]   = useState(() => (pre ? String(pre.ancho) : ''));
+  const [espesor, setEspesor] = useState<'auto'|17|20|22|25|30>(() =>
+    pre ? (pre.espesor as 17 | 20 | 22 | 25 | 30) : 'auto'
+  );
+  const [fc, setFc]         = useState<140|175|210|245|280>(() => pre?.fc ?? 210);
   const [nInf, setNInf]     = useState('2');
   const [dInf, setDInf]     = useState<string>('1/2');
   const [nBast, setNBast]   = useState('1');
@@ -215,6 +311,43 @@ export const CalcLosa: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const [error, setError]       = useState('');
   const [esEjemplo, setEsEjemplo] = useState(false);
   const [campoActivo, setCampoActivo] = useState<string | null>(null);
+
+  // Predimensionado: la luz y la planta vienen del contexto compartido.
+  const contexto = useObraStore(s => s.contexto);
+  const setContexto = useObraStore(s => s.setContexto);
+  const [predLargo, setPredLargo] = useState(() => String(pre?.largo ?? contexto.luz));
+  const [predAncho, setPredAncho] = useState(() =>
+    pre ? String(pre.ancho) : (contexto.planta ? String(contexto.planta.ancho) : '')
+  );
+  const [sugerencia, setSugerencia] = useState<PredimensionLosa | null>(null);
+  const [aplicado, setAplicado] = useState(false);
+  const [predError, setPredError] = useState('');
+
+  function sugerirMedida() {
+    setPredError(''); setSugerencia(null); setAplicado(false);
+    const l = Number(predLargo);
+    const a = Number(predAncho);
+    if (!l || l <= 0 || !a || a <= 0) {
+      setPredError('Escribe el largo (luz de la vigueta) y el ancho del paño en metros.');
+      return;
+    }
+    setSugerencia(predimensionarLosa({ contexto, largo: l, ancho: a }));
+  }
+
+  function aplicarMedida() {
+    if (!sugerencia || sugerencia.requiereIngeniero) return;
+    setLargo(String(Number(predLargo)));
+    setAncho(String(Number(predAncho)));
+    setEspesor(sugerencia.espesor);
+    setNInf(String(sugerencia.nInf));
+    setDInf(sugerencia.dInf);
+    setNBast(String(sugerencia.nBast));
+    setDBast(sugerencia.dBast);
+    setResultado(null);
+    setEsEjemplo(false);
+    setContexto({ luz: Number(predLargo) });
+    setAplicado(true);
+  }
 
   function cargarEjemplo() {
     setLargo('4'); setAncho('3.5'); setEspesor('auto'); setFc(210);
@@ -244,7 +377,49 @@ export const CalcLosa: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
       <ProyectoActivoBar />
 
+      <PrecargaAviso precarga={precarga} />
+
       <button className="btn-ejemplo" onClick={cargarEjemplo}>📐 Ver un ejemplo</button>
+
+      <PredimensionCard
+        titulo="¿No sabes cuánto va a medir el techo?"
+        subtitulo="Con la luz de la vigueta te damos el espesor de losa aligerada y su acero."
+        onSugerir={sugerirMedida}
+        onAplicar={aplicarMedida}
+        vista={sugerencia ? vistaBase(
+          sugerencia,
+          `Losa aligerada de ${sugerencia.espesor} cm`,
+          `${sugerencia.nInf} Ø ${sugerencia.dInf}" por vigueta · ${sugerencia.nBast} bastón Ø ${sugerencia.dBast}"`,
+        ) : null}
+        error={predError}
+        aplicado={aplicado}
+        disabled={!predLargo || !predAncho}
+      >
+        <div className="form-grid-2">
+          <div className="campo">
+            <label htmlFor="pred-losa-largo">Luz de la vigueta <span className="unidad">(m)</span></label>
+            <input
+              id="pred-losa-largo"
+              type="number"
+              inputMode="decimal"
+              placeholder="Ej: 4"
+              value={predLargo}
+              onChange={e => { setPredLargo(e.target.value); setSugerencia(null); setAplicado(false); }}
+            />
+          </div>
+          <div className="campo">
+            <label htmlFor="pred-losa-ancho">Ancho del paño <span className="unidad">(m)</span></label>
+            <input
+              id="pred-losa-ancho"
+              type="number"
+              inputMode="decimal"
+              placeholder="Ej: 3.5"
+              value={predAncho}
+              onChange={e => { setPredAncho(e.target.value); setSugerencia(null); setAplicado(false); }}
+            />
+          </div>
+        </div>
+      </PredimensionCard>
 
       {Number(largo) > 0 && Number(ancho) > 0 ? (
         <Suspense fallback={<ViewerCargando icon={etapaLosa.icon} titulo={etapaLosa.tituloVisor} />}>

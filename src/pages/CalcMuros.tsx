@@ -3,8 +3,15 @@ import { calcular } from '../engine/calc';
 import type { ResultadoCalculo } from '../engine/types';
 import { Resultado } from '../components/Resultado';
 import { ProyectoActivoBar } from '../components/ProyectoActivoBar';
+import { PrecargaAviso } from '../components/PrecargaAviso';
 import { ViewerCargando } from '../components/ViewerCargando';
 import { ViewerEspera } from '../components/ViewerEspera';
+import { PredimensionCard } from '../components/PredimensionCard';
+import { vistaBase } from '../components/predimensionVista';
+import { predimensionarMuro } from '../engine/predimensionar';
+import type { PredimensionMuro } from '../engine/predimensionar';
+import { useObraStore } from '../store/obraStore';
+import type { PrecargaCalculadora } from '../engine/modelo/precarga';
 import { getEtapa } from '../config/etapas';
 
 const etapa = getEtapa('muros');
@@ -13,9 +20,10 @@ const MuroViewer3D = React.lazy(() =>
   import('../components/MuroViewer3D').then(m => ({ default: m.MuroViewer3D }))
 );
 
-export const CalcMuros: React.FC<{ onBack: () => void }> = ({ onBack }) => {
-  const [largo, setLargo]       = useState('');
-  const [alto, setAlto]         = useState('');
+export const CalcMuros: React.FC<{ onBack: () => void; precarga?: PrecargaCalculadora }> = ({ onBack, precarga }) => {
+  const pre = precarga?.etapa === 'muros' ? precarga.valores : null;
+  const [largo, setLargo]       = useState(() => (pre ? String(pre.largo) : ''));
+  const [alto, setAlto]         = useState(() => (pre ? String(pre.alto) : ''));
   const [descontarVanos, setDescontarVanos] = useState(false);
   const [puertas, setPuertas]   = useState('0');
   const [altoP, setAltoP]       = useState('2.10');
@@ -23,19 +31,55 @@ export const CalcMuros: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const [ventanas, setVentanas] = useState('0');
   const [altoV, setAltoV]       = useState('1.20');
   const [anchoV, setAnchoV]     = useState('1.20');
-  const [aparejo, setAparejo]   = useState<'soga'|'cabeza'|'canto'>('soga');
-  const [ladrillo, setLadrillo] = useState<'kk18'|'pand'>('kk18');
-  const [uso, setUso]           = useState<'portante'|'tabique'>('portante');
+  const [aparejo, setAparejo]   = useState<'soga'|'cabeza'|'canto'>(() => pre?.aparejo ?? 'soga');
+  const [ladrillo, setLadrillo] = useState<'kk18'|'pand'>(() => pre?.ladrillo ?? 'kk18');
+  const [uso, setUso]           = useState<'portante'|'tabique'>(() => pre?.uso ?? 'portante');
   const [campoActivo, setCampoActivo] = useState<string | null>(null);
   const [avanzado, setAvanzado] = useState(false);
   const [mezcla, setMezcla]     = useState('5');
   const [desL, setDesL]         = useState('5');
   const [desM, setDesM]         = useState('10');
   const [junta, setJunta]       = useState('1.5');
-  const [lb, setLb] = useState('24'); const [ab, setAb] = useState('13'); const [hb, setHb] = useState('9');
+  const [lb, setLb] = useState(() => (pre ? String(pre.lb) : '24'));
+  const [ab, setAb] = useState(() => (pre ? String(pre.ab) : '13'));
+  const [hb, setHb] = useState(() => (pre ? String(pre.hb) : '9'));
   const [resultado, setResultado] = useState<ResultadoCalculo | null>(null);
   const [error, setError]       = useState('');
   const [esEjemplo, setEsEjemplo] = useState(false);
+
+  // Predimensionado: altura libre sugerida a partir de la altura entre pisos.
+  const contexto = useObraStore(s => s.contexto);
+  const altoSugerido = pre ? String(pre.alto) : Math.max(2.2, contexto.alturaPiso - 0.3).toFixed(2);
+  const [predAlto, setPredAlto] = useState(altoSugerido);
+  const [sugerencia, setSugerencia] = useState<PredimensionMuro | null>(null);
+  const [aplicado, setAplicado] = useState(false);
+  const [predError, setPredError] = useState('');
+
+  function sugerirMedida() {
+    setPredError(''); setSugerencia(null); setAplicado(false);
+    const altoMuro = Number(predAlto);
+    if (!altoMuro || altoMuro <= 0) {
+      setPredError('Escribe la altura libre del muro en metros (ej. 2.5).');
+      return;
+    }
+    setSugerencia(predimensionarMuro({ contexto, alto: altoMuro }));
+  }
+
+  function aplicarMedida() {
+    if (!sugerencia || sugerencia.requiereIngeniero) return;
+    setAlto(String(sugerencia.alto));
+    setAparejo(sugerencia.aparejo);
+    setLadrillo(sugerencia.ladrillo);
+    setUso(sugerencia.uso);
+    setLb(String(sugerencia.lb));
+    setAb(String(sugerencia.ab));
+    setHb(String(sugerencia.hb));
+    setJunta(String(sugerencia.junta));
+    setMezcla(String(sugerencia.mezcla));
+    setResultado(null);
+    setEsEjemplo(false);
+    setAplicado(true);
+  }
 
   function cargarEjemplo() {
     setLargo('10'); setAlto('2.5');
@@ -82,7 +126,37 @@ export const CalcMuros: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
       <ProyectoActivoBar />
 
+      <PrecargaAviso precarga={precarga} />
+
       <button className="btn-ejemplo" onClick={cargarEjemplo}>📐 Ver un ejemplo</button>
+
+      <PredimensionCard
+        titulo="¿No sabes qué muro usar?"
+        subtitulo="Te damos el tipo de muro portante y revisamos la esbeltez para casa de 1–2 pisos."
+        onSugerir={sugerirMedida}
+        onAplicar={aplicarMedida}
+        vista={sugerencia ? vistaBase(
+          sugerencia,
+          `Muro de soga (${sugerencia.ab} cm) · King Kong 18 huecos`,
+          `Junta ${sugerencia.junta} cm · mezcla 1:${sugerencia.mezcla} · altura ${sugerencia.alto.toFixed(2)} m`,
+        ) : null}
+        error={predError}
+        aplicado={aplicado}
+        disabled={!predAlto}
+      >
+        <div className="campo">
+          <label htmlFor="pred-muro-alto">Altura libre del muro <span className="unidad">(m)</span></label>
+          <input
+            id="pred-muro-alto"
+            type="number"
+            inputMode="decimal"
+            placeholder="Ej: 2.5"
+            value={predAlto}
+            onChange={e => { setPredAlto(e.target.value); setSugerencia(null); setAplicado(false); }}
+          />
+          <div className="form-hint">Es la altura del paño, sin contar la losa ni la viga solera.</div>
+        </div>
+      </PredimensionCard>
 
       {/* Visualizador 3D y Técnico */}
       {Number(largo) > 0 && Number(alto) > 0 ? (

@@ -6,11 +6,13 @@ import type { ResultadoCalculo } from '../engine/types';
 import { Resultado } from '../components/Resultado';
 import { AvisoEdificio } from '../components/AvisoEdificio';
 import { ProyectoActivoBar } from '../components/ProyectoActivoBar';
+import { PrecargaAviso } from '../components/PrecargaAviso';
 import { ViewerCargando } from '../components/ViewerCargando';
 import { ViewerEspera } from '../components/ViewerEspera';
 import { FC_OPCIONES, FC_AYUDA } from '../utils/fcOpciones';
 import { getEtapa } from '../config/etapas';
 import { useObraStore } from '../store/obraStore';
+import type { PrecargaCalculadora } from '../engine/modelo/precarga';
 
 const etapa = getEtapa('columnas');
 
@@ -20,36 +22,42 @@ const ColumnaViewer3D = React.lazy(() =>
 
 const DIAMETROS = ['3/8', '1/2', '5/8', '3/4', '1/4'] as const;
 
-export const CalcColumnas: React.FC<{ onBack: () => void }> = ({ onBack }) => {
+export const CalcColumnas: React.FC<{ onBack: () => void; precarga?: PrecargaCalculadora }> = ({ onBack, precarga }) => {
+  const pre = precarga?.etapa === 'columnas' ? precarga.valores : null;
   const proyectos = useObraStore(s => s.proyectos);
   const proyectoActivoId = useObraStore(s => s.proyectoActivoId);
   const proyectoActivo = proyectos.find(p => p.id === proyectoActivoId) ?? null;
   const esEdificio = proyectoActivo !== null;
 
-  const [modo, setModo] = useState<'sugerir' | 'medida'>('sugerir');
+  // Contexto compartido: la luz, el sistema y los pisos se escriben una vez y
+  // los usan todas las calculadoras de predimensionado.
+  const contexto = useObraStore(s => s.contexto);
+  const setContexto = useObraStore(s => s.setContexto);
+
+  const [modo, setModo] = useState<'sugerir' | 'medida'>(() => (pre ? 'medida' : 'sugerir'));
   // En un proyecto de 3–5 pisos no existe "No sé la medida": la sección sale
   // de los planos del ingeniero. Forzamos la puerta de medida sin depender
   // de que el usuario cambie de pestaña.
   const modoActual = esEdificio ? 'medida' : modo;
-  const [b, setB]       = useState('');
-  const [h, setH]       = useState('');
-  const [alto, setAlto] = useState('');
-  const [cant, setCant] = useState('');
-  const [nVar, setNVar] = useState('4');
-  const [dVar, setDVar] = useState<string>('5/8');
-  const [dEst, setDEst] = useState<string>('1/4');
-  const [sis, setSis]   = useState<'confinada'|'porticos'>('confinada');
+  const [b, setB]       = useState(() => (pre ? String(pre.b) : ''));
+  const [h, setH]       = useState(() => (pre ? String(pre.h) : ''));
+  const [alto, setAlto] = useState(() => (pre ? String(pre.alto) : ''));
+  const [cant, setCant] = useState(() => (pre ? String(pre.cant) : ''));
+  const [nVar, setNVar] = useState(() => (pre ? String(pre.nVar) : '4'));
+  const [dVar, setDVar] = useState<string>(() => pre?.dVar ?? '5/8');
+  const [dEst, setDEst] = useState<string>(() => pre?.dEst ?? '1/4');
+  const [sis, setSis]   = useState<'confinada'|'porticos'>(() => pre?.sis ?? contexto.sistema);
   const [avanzado, setAvanzado] = useState(false);
   const [rec, setRec]   = useState('4');
-  const [fc, setFc]     = useState<140|175|210|245|280>(210);
+  const [fc, setFc]     = useState<140|175|210|245|280>(() => pre?.fc ?? 210);
   const [resultado, setResultado] = useState<ResultadoCalculo | null>(null);
   const [error, setError]       = useState('');
   const [esEjemplo, setEsEjemplo] = useState(false);
   const [campoActivo, setCampoActivo] = useState<string | null>(null);
 
   // Modo "No sé la medida"
-  const [pisos, setPisos] = useState<1|2|3>(1);
-  const [luz, setLuz] = useState('');
+  const [pisos, setPisos] = useState<1|2|3>(contexto.pisos);
+  const [luz, setLuz] = useState(() => String(contexto.luz));
   const [sugerencia, setSugerencia] = useState<SugerenciaColumna | null>(null);
   const [sugerirError, setSugerirError] = useState('');
   const formRef = useRef<HTMLDivElement>(null);
@@ -117,6 +125,8 @@ export const CalcColumnas: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     // Fuera de la envolvente: no calculamos una medida como si fuera segura.
     if (s.requiereIngeniero) return;
 
+    if (pisos !== 3) setContexto({ pisos, sistema: sis, luz: l });
+
     const altoNum = Number(alto) || 2.5;
     const cantNum = Number(cant) || 6;
     setB(String(s.b));
@@ -147,6 +157,8 @@ export const CalcColumnas: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       </div>
 
       <ProyectoActivoBar />
+
+      <PrecargaAviso precarga={precarga} />
 
       <AvisoEdificio conProyecto={false}>
         <strong>No usamos “Sugiéreme” en edificios de 3–5 pisos.</strong>{' '}

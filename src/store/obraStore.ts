@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { ResultadoCalculo } from '../engine/types';
+import type { ContextoPredimension } from '../engine/predimensionar';
+import { CONTEXTO_PREDIMENSION_INICIAL } from '../engine/predimensionar';
+import type { DatosCasa } from '../engine/modelo';
+import { DATOS_CASA_INICIAL } from '../config/casa';
 import type { PreciosUsuario } from './totalizar';
 import {
   copiarEtapaAPisos as copiarEtapaDatos,
@@ -39,6 +43,10 @@ export interface ObraDatos {
   pisoActivo: number;
   /** Materiales ya comprados, por id de catálogo. */
   comprados: Record<string, boolean>;
+  /** Contexto de predimensionado (opcional en respaldos antiguos). */
+  contexto?: ContextoPredimension;
+  /** Modelo de casa completo; opcional en respaldos anteriores a F2. */
+  casa?: DatosCasa;
 }
 
 interface ObraState {
@@ -48,12 +56,21 @@ interface ObraState {
   proyectoActivoId: string | null;
   pisoActivo: number;
   comprados: Record<string, boolean>;
+  /** Datos compartidos por todas las calculadoras para predimensionar. */
+  contexto: ContextoPredimension;
+  /** Datos de la casa completa que alimentan el modelo estructural. */
+  casa: DatosCasa;
   agregarEtapa: (e: EtapaGuardada) => void;
+  reemplazarPartidasModelo: (etapas: EtapaGuardada[]) => void;
   quitarEtapa: (idx: number) => void;
   crearProyecto: (nombre: string, pisos: number) => string;
   setProyectoActivo: (id: string | null) => void;
   setPisoActivo: (piso: number) => void;
   eliminarProyecto: (id: string) => void;
+  setContexto: (c: Partial<ContextoPredimension>) => void;
+  limpiarContexto: () => void;
+  setCasa: (c: Partial<DatosCasa>) => void;
+  limpiarCasa: () => void;
   setPrecio: (id: string, precio: number) => void;
   quitarPrecio: (id: string) => void;
   limpiarPrecios: () => void;
@@ -90,6 +107,8 @@ export const useObraStore = create<ObraState>()(
       proyectoActivoId: null,
       pisoActivo: 1,
       comprados: {},
+      contexto: CONTEXTO_PREDIMENSION_INICIAL,
+      casa: DATOS_CASA_INICIAL,
       agregarEtapa: (e) => set((s) => {
     // Permitir guardar la misma calculadora varias veces con medidas distintas (pisos diferentes)
     // Solo evitamos el caso extremo de doble clic que genere exactamente la misma entrada
@@ -108,6 +127,12 @@ export const useObraStore = create<ObraState>()(
     }
     return { etapas: [...s.etapas, e] };
   }),
+      reemplazarPartidasModelo: (etapas) => set((s) => ({
+        // El metrado del modelo se actualiza en bloque: las partidas viejas
+        // del modelo se retiran y se reemplazan por las nuevas, sin tocar las
+        // partidas que el usuario calculó a mano.
+        etapas: [...s.etapas.filter(e => !e.id.startsWith('modelo-')), ...etapas],
+      })),
       quitarEtapa: (idx) => set((s) => ({ etapas: s.etapas.filter((_, i) => i !== idx) })),
       crearProyecto: (nombre, pisos) => {
         const n = Number.isFinite(pisos) ? Math.round(pisos) : 3;
@@ -149,8 +174,26 @@ export const useObraStore = create<ObraState>()(
           pisoActivo: eraActivo ? 1 : s.pisoActivo,
         };
       }),
-      setPrecio: (id, precio) => set((s) => ({ precios: { ...s.precios, [id]: precio } })),
-      quitarPrecio: (id) => set((s) => {
+      setContexto: (c) => set((s) => {
+        const nuevo: ContextoPredimension = { ...s.contexto };
+        if (c.pisos !== undefined) nuevo.pisos = c.pisos;
+        if (c.sistema !== undefined) nuevo.sistema = c.sistema;
+        if (c.luz !== undefined) nuevo.luz = c.luz;
+        if (c.alturaPiso !== undefined) nuevo.alturaPiso = c.alturaPiso;
+        if (c.suelo !== undefined) nuevo.suelo = c.suelo;
+        if (c.pa !== undefined) nuevo.pa = c.pa;
+        if (c.planta !== undefined) nuevo.planta = c.planta;
+        return { contexto: nuevo };
+      }),
+      limpiarContexto: () => set({ contexto: CONTEXTO_PREDIMENSION_INICIAL }),
+      setCasa: (c) => set((s) => {
+        const nuevo: DatosCasa = { ...s.casa, ...c };
+        const igual = (Object.keys(nuevo) as Array<keyof DatosCasa>)
+          .every(clave => nuevo[clave] === s.casa[clave]);
+        return igual ? s : { casa: nuevo };
+      }),
+      limpiarCasa: () => set({ casa: DATOS_CASA_INICIAL }),
+      setPrecio: (id, precio) => set((s) => ({ precios: { ...s.precios, [id]: precio } })),      quitarPrecio: (id) => set((s) => {
         const nuevo = { ...s.precios };
         delete nuevo[id];
         return { precios: nuevo };
@@ -164,6 +207,8 @@ export const useObraStore = create<ObraState>()(
         proyectoActivoId: datos.proyectoActivoId,
         pisoActivo: datos.pisoActivo,
         comprados: datos.comprados ?? {},
+        contexto: datos.contexto ?? CONTEXTO_PREDIMENSION_INICIAL,
+        casa: datos.casa ?? DATOS_CASA_INICIAL,
       }),
       moverEtapa: (idx, destino) => set((s) => {
         const etapas = moverEtapaDatos(s.etapas, idx, destino, s.proyectos);

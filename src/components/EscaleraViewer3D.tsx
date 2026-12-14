@@ -294,7 +294,10 @@ export const EscaleraViewer3D: React.FC<Props> = ({ altura, ancho, huellaCm, lan
               Una escalera se mide con la fórmula de Blondel: 2 contrahuellas + huella
               debe quedar entre 60 y 64 cm. Con eso se sube y baja sin cansarse.
               La pendiente cómoda está entre 30° y 38°; la contrahuella habitual
-              en casa es de 17 a 19 cm y la huella de 26 a 28 cm.
+              en casa es de 17 a 19 cm y la huella de 25 a 28 cm. La huella
+              <strong> nunca debe bajar de 25 cm</strong>: es el mínimo normativo y con
+              25 cm el pie ya apoya completo (por eso el motor lo permite tal cual y
+              lo marca en rojo si escribes menos).
             </div>
           </div>
           <div style={{ border: '1px solid #0284c7', borderRadius: 8, padding: '10px 12px', background: 'rgba(56, 189, 248, 0.08)' }}>

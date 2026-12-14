@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calcular } from './calc';
+import { calcular, dimensionarZapata } from './calc';
 import { sugerirZapata } from './sugerir';
 import type { ParamsCalculo, ResultadoCalculo } from './types';
 import { CATALOGO } from '../store/catalogo';
@@ -354,6 +354,24 @@ describe('zapata con 10% de peso propio y relleno', () => {
     expect(paso).toBeDefined();
     expect(paso!).not.toMatch(/E\.050/);
   });
+
+  it('respeta el lado adoptado por el modelo y no lo reduce', () => {
+    const chica = dimensionarZapata({
+      bCol: 25, hCol: 25, carga: 2, suelo: 'intermedio', pa: 1.2,
+      espesor: 40, lado: 0.90,
+    });
+    expect('error' in chica).toBe(false);
+    if ('error' in chica) return;
+    expect(chica.lado).toBeCloseTo(0.90, 2);
+
+    const conCarga = dimensionarZapata({
+      bCol: 25, hCol: 25, carga: 20, suelo: 'intermedio', pa: 1.2,
+      espesor: 40, lado: 0.90,
+    });
+    expect('error' in conCarga).toBe(false);
+    if ('error' in conCarga) return;
+    expect(conCarga.lado).toBeGreaterThan(0.90);
+  });
 });
 
 describe('vigas con sistema y losa', () => {
@@ -547,6 +565,44 @@ describe('escalera: n−1 huellas', () => {
     expect(r.resumen.find(x => x.nombre === 'Contrahuellas')!.valor).toBe(16);
     expect(r.resumen.find(x => x.nombre === 'Huellas')!.valor).toBe(15);
     expect(r.resumen.find(x => x.nombre === 'Desarrollo')!.valor).toBe('4.05');
+  });
+});
+
+describe('escalera: huella mínima de 25 cm', () => {
+  it('acepta 25 cm: 2.8 m da 15 huellas y 3.75 m de desarrollo', () => {
+    const r = resultado('escalera', { altura: 2.8, ancho: 1.0, huella: 25, fc: 210 });
+    expect(r.resumen.find(x => x.nombre === 'Huellas')!.valor).toBe(15);
+    expect(r.resumen.find(x => x.nombre === 'Huella')!.valor).toBe(25);
+    expect(r.resumen.find(x => x.nombre === 'Desarrollo')!.valor).toBe('3.75');
+    expect(r.avisos.some(a => /mínimo normativo de 0\.25 m/.test(a.t))).toBe(false);
+  });
+
+  it('25 cm cumple Blondel y la pendiente cómoda', () => {
+    const r = resultado('escalera', { altura: 2.8, ancho: 1.0, huella: 25, fc: 210 });
+    expect(r.avisos.some(a => /60 a 64 cm/.test(a.t) && a.n === 'ok')).toBe(true);
+    expect(r.resumen.find(x => x.nombre === 'Pendiente')!.valor).toBe('35.0');
+  });
+
+  it('menos de 25 cm se marca como incumplimiento normativo', () => {
+    const r = resultado('escalera', { altura: 2.8, ancho: 1.0, huella: 24, fc: 210 });
+    expect(r.avisos.some(a => a.n === 'bad' && /mínimo normativo de 0\.25 m/.test(a.t))).toBe(true);
+  });
+
+  it('una huella inválida devuelve error y no números absurdos', () => {
+    const r = calcular('escalera', { altura: 2.8, ancho: 1.0, huella: 0, fc: 210 });
+    expect('error' in r && /huella/i.test(r.error)).toBe(true);
+  });
+
+  it('una huella más profunda alarga el desarrollo y gasta más concreto', () => {
+    const datos = (huella: number) => {
+      const r = resultado('escalera', { altura: 2.8, ancho: 1.0, huella, fc: 210 });
+      return {
+        des: Number(r.resumen.find(x => x.nombre === 'Desarrollo')!.valor),
+        vol: Number(r.resumen.find(x => x.nombre.startsWith('Concreto'))!.valor),
+      };
+    };
+    expect(datos(30).des).toBeGreaterThan(datos(25).des);
+    expect(datos(30).vol).toBeGreaterThan(datos(25).vol);
   });
 });
 

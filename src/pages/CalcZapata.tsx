@@ -6,11 +6,13 @@ import type { ResultadoCalculo } from '../engine/types';
 import { Resultado } from '../components/Resultado';
 import { AvisoEdificio } from '../components/AvisoEdificio';
 import { ProyectoActivoBar } from '../components/ProyectoActivoBar';
+import { PrecargaAviso } from '../components/PrecargaAviso';
 import { ViewerCargando } from '../components/ViewerCargando';
 import { ViewerEspera } from '../components/ViewerEspera';
 import { FC_OPCIONES, FC_AYUDA } from '../utils/fcOpciones';
 import { getEtapa } from '../config/etapas';
 import { useObraStore } from '../store/obraStore';
+import type { PrecargaCalculadora } from '../engine/modelo/precarga';
 
 const etapa = getEtapa('zapata');
 
@@ -42,25 +44,30 @@ const POS_LABEL: Record<string, string> = {
   centro: 'Centro',
 };
 
-export const CalcZapata: React.FC<{ onBack: () => void }> = ({ onBack }) => {
+export const CalcZapata: React.FC<{ onBack: () => void; precarga?: PrecargaCalculadora }> = ({ onBack, precarga }) => {
+  const pre = precarga?.etapa === 'zapata' ? precarga.valores : null;
   const proyectos = useObraStore(s => s.proyectos);
   const proyectoActivoId = useObraStore(s => s.proyectoActivoId);
   const proyectoActivo = proyectos.find(p => p.id === proyectoActivoId) ?? null;
   const esEdificio = proyectoActivo !== null;
 
-  const [modo, setModo] = useState<'sugerir' | 'medida'>('sugerir');
+  // Contexto compartido de predimensionado.
+  const contexto = useObraStore(s => s.contexto);
+  const setContexto = useObraStore(s => s.setContexto);
+
+  const [modo, setModo] = useState<'sugerir' | 'medida'>(() => (pre ? 'medida' : 'sugerir'));
   // En un proyecto de 3–5 pisos la zapata viene del plano estructural.
   // "Sugiéreme" queda bloqueado también si queda un estado viejo en memoria.
   const modoActual = esEdificio ? 'medida' : modo;
-  const [bCol, setBCol] = useState('');
-  const [hCol, setHCol] = useState('');
-  const [carga, setCarga] = useState('');
-  const [suelo, setSuelo] = useState<'blando' | 'intermedio' | 'duro' | 'manual'>('intermedio');
-  const [pa, setPa] = useState('1.2');
-  const [espesor, setEspesor] = useState('40');
-  const [dVar, setDVar] = useState('5/8');
-  const [fc, setFc] = useState<210 | 175 | 140 | 245 | 280>(210);
-  const [cant, setCant] = useState('1');
+  const [bCol, setBCol] = useState(() => (pre ? String(pre.bCol) : ''));
+  const [hCol, setHCol] = useState(() => (pre ? String(pre.hCol) : ''));
+  const [carga, setCarga] = useState(() => (pre ? String(pre.carga) : ''));
+  const [suelo, setSuelo] = useState<'blando' | 'intermedio' | 'duro' | 'manual'>(() => pre?.suelo ?? contexto.suelo);
+  const [pa, setPa] = useState(() => (pre ? String(pre.pa) : (contexto.pa ? String(contexto.pa) : '1.2')));
+  const [espesor, setEspesor] = useState(() => (pre ? String(pre.espesor) : '40'));
+  const [dVar, setDVar] = useState(() => pre?.dVar ?? '5/8');
+  const [fc, setFc] = useState<210 | 175 | 140 | 245 | 280>(() => pre?.fc ?? 210);
+  const [cant, setCant] = useState(() => (pre ? String(pre.cant) : '1'));
   const [avanzado, setAvanzado] = useState(false);
   const [resultado, setResultado] = useState<ResultadoCalculo | null>(null);
   const [error, setError] = useState('');
@@ -68,10 +75,10 @@ export const CalcZapata: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const [campoActivo, setCampoActivo] = useState<string | null>(null);
 
   // Modo "No sé la medida": paño entre columnas + suelo, sin pedir toneladas.
-  const [sis, setSis] = useState<'confinada' | 'porticos'>('confinada');
+  const [sis, setSis] = useState<'confinada' | 'porticos'>(contexto.sistema);
   const [pos, setPos] = useState<'esquina' | 'borde' | 'centro'>('esquina');
-  const [pisos, setPisos] = useState<1 | 2 | 3>(1);
-  const [luz, setLuz] = useState('');
+  const [pisos, setPisos] = useState<1 | 2 | 3>(contexto.pisos);
+  const [luz, setLuz] = useState(() => String(contexto.luz));
   const [sugerencia, setSugerencia] = useState<SugerenciaZapata | null>(null);
   const [sugerirError, setSugerirError] = useState('');
   const formRef = useRef<HTMLDivElement>(null);
@@ -154,6 +161,15 @@ export const CalcZapata: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     // Fuera de la envolvente: no calculamos una medida como si fuera segura.
     if (s.requiereIngeniero) return;
 
+    if (pisos !== 3) {
+      setContexto({
+        pisos,
+        sistema: sis,
+        luz: l,
+        ...(suelo === 'manual' ? { pa: Number(pa) } : { suelo }),
+      });
+    }
+
     setBCol(String(s.bCol));
     setHCol(String(s.hCol));
     setCarga(String(s.carga));
@@ -209,6 +225,8 @@ export const CalcZapata: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       </div>
 
       <ProyectoActivoBar />
+
+      <PrecargaAviso precarga={precarga} />
 
       <AvisoEdificio conProyecto={false}>
         <strong>No usamos “Sugiéreme” en edificios de 3–5 pisos.</strong>{' '}

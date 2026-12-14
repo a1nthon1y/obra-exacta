@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { calcCimientos } from '../engine/calc';
+import { CONTEXTO_PREDIMENSION_INICIAL } from '../engine/predimensionar';
+import { DATOS_CASA_INICIAL } from '../config/casa';
 import type { EtapaGuardada, ObraDatos } from './obraStore';
 import {
   crearRespaldo,
@@ -49,6 +51,60 @@ describe('respaldo JSON de la obra', () => {
     expect(parsed.data.pisoActivo).toBe(2);
     expect(parsed.data.comprados.cemento).toBe(true);
     expect(parsed.exportado).toBeTruthy();
+  });
+
+  it('hace round-trip del contexto de predimensionado', () => {
+    const conContexto: ObraDatos = {
+      ...datos(),
+      contexto: { ...CONTEXTO_PREDIMENSION_INICIAL, pisos: 2, luz: 4.5 },
+    };
+    const parsed = parsearRespaldo(serializarRespaldo(conContexto));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.data.contexto).toMatchObject({ pisos: 2, luz: 4.5, suelo: 'intermedio' });
+  });
+
+  it('acepta respaldos anteriores, sin contexto de predimensionado', () => {
+    const parsed = parsearRespaldo(serializarRespaldo(datos()));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(parsed.data.contexto).toBeUndefined();
+  });
+
+  it('hace round-trip del modelo de casa completo', () => {
+    const conCasa: ObraDatos = {
+      ...datos(),
+      casa: { ...DATOS_CASA_INICIAL, nombre: 'Casa 9×10', largo: 9, ancho: 10, pisos: 2, escalera: false },
+    };
+    const parsed = parsearRespaldo(serializarRespaldo(conCasa));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.data.casa).toMatchObject({
+      nombre: 'Casa 9×10',
+      largo: 9,
+      ancho: 10,
+      pisos: 2,
+      escalera: false,
+    });
+  });
+
+  it('acepta respaldos sin modelo de casa (anteriores a F2)', () => {
+    const raw: any = crearRespaldo(datos());
+    delete raw.casa;
+    const parsed = parsearRespaldo(JSON.stringify(raw));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(parsed.data.casa).toBeUndefined();
+  });
+
+  it('rechaza un modelo de casa dañado', () => {
+    const raw: any = crearRespaldo({ ...datos(), casa: DATOS_CASA_INICIAL });
+    raw.casa.largo = 0;
+    expect(parsearRespaldo(JSON.stringify(raw))).toMatchObject({ ok: false });
+  });
+
+  it('rechaza un contexto dañado', () => {
+    const raw: any = crearRespaldo({ ...datos(), contexto: CONTEXTO_PREDIMENSION_INICIAL });
+    raw.contexto.pisos = 7;
+    expect(parsearRespaldo(JSON.stringify(raw))).toMatchObject({ ok: false });
   });
 
   it('incluye la marca y la versión del respaldo', () => {

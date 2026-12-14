@@ -1,0 +1,338 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useObraStore } from '../store/obraStore';
+import { CASA_EJEMPLO, DATOS_CASA_INICIAL } from '../config/casa';
+import { crearModelo } from '../engine/modelo/geometria';
+import { predimensionarModelo } from '../engine/modelo/predimensionar';
+import { metrarModelo } from '../engine/modelo/metrar';
+import { ViewerShell } from '../components/ViewerShell';
+import { ModeloTablero } from '../components/ModeloTablero';
+import { PlanoEstructural2D } from '../components/PlanoEstructural2D';
+import { ModeloIsometrico3D } from '../components/ModeloIsometrico3D';
+import { ModeloResumen } from '../components/ModeloResumen';
+import { ModeloMetrado } from '../components/ModeloMetrado';
+import { ModeloFicha } from '../components/ModeloFicha';
+import { ModeloWhatIf } from '../components/ModeloWhatIf';
+import { aBorrador, desdeBorrador } from '../components/modeloVista';
+import type { BorradorCasa } from '../components/modeloVista';
+import { fichaElemento } from '../components/fichaModelo';
+import type { SeleccionElemento } from '../components/fichaModelo';
+import type { PrecargaCalculadora } from '../engine/modelo/precarga';
+import type { EtapaId } from '../config/etapas';
+import { totalizarObra } from '../store/totalizar';
+import { exportarReportePdf } from '../utils/exportarPdf';
+
+interface Props {
+  onBack: () => void;
+  onIrCalculadoras: () => void;
+  onAbrirEdificio: () => void;
+  onIrMiObra: () => void;
+  onAbrirCalculadora: (id: EtapaId, precarga: PrecargaCalculadora) => void;
+}
+
+type Vista = '2d' | '3d';
+
+/**
+ * Página del modelo de casa completa (F2/F3).
+ *
+ * El tablero escribe el borrador; solo cuando el borrador es válido se guarda
+ * en `obraStore` y se recalcula el modelo. El plano, el 3D y el metrado leen el
+ * mismo objeto `ModeloEstructural`; no hay una segunda fuente de verdad.
+ */
+export const ModeloCasa: React.FC<Props> = ({
+  onBack,
+  onIrCalculadoras,
+  onAbrirEdificio,
+  onIrMiObra,
+  onAbrirCalculadora,
+}) => {
+  const casaGuardada = useObraStore(s => s.casa);
+  const setCasa = useObraStore(s => s.setCasa);
+  const setContexto = useObraStore(s => s.setContexto);
+  const reemplazarPartidasModelo = useObraStore(s => s.reemplazarPartidasModelo);
+
+  const [borrador, setBorrador] = useState<BorradorCasa>(() => aBorrador(casaGuardada));
+  const [vista, setVista] = useState<Vista>('2d');
+  const [metradoAgregado, setMetradoAgregado] = useState(false);
+  const [seleccion, setSeleccion] = useState<SeleccionElemento | null>(null);
+  const fichaRef = useRef<HTMLDivElement | null>(null);
+
+  const parseo = useMemo(() => desdeBorrador(borrador), [borrador]);
+  // Mientras el usuario borra un campo, el visor conserva el último modelo
+  // válido para no desaparecer. El tablero muestra el error para corregirlo.
+  const datos = parseo.datos ?? casaGuardada;
+
+  const { modelo, resultado, errorModelo } = useMemo(() => {
+    try {
+      const modeloCalculado = crearModelo(datos);
+      return {
+        modelo: modeloCalculado,
+        resultado: predimensionarModelo(modeloCalculado),
+        errorModelo: '',
+      };
+    } catch (error) {
+      return {
+        modelo: null,
+        resultado: null,
+        errorModelo: error instanceof Error ? error.message : 'No se pudo generar el modelo con estos datos.',
+      };
+    }
+  }, [datos]);
+
+  const metrado = useMemo(() => {
+    if (!modelo || !resultado) return null;
+    return metrarModelo(modelo, resultado);
+  }, [modelo, resultado]);
+
+  const ficha = useMemo(() => {
+    if (!modelo || !resultado || !seleccion) return null;
+    return fichaElemento(modelo, resultado, seleccion);
+  }, [modelo, resultado, seleccion]);
+
+  // En móvil la ficha queda después del visor; al tocar un elemento llevamos
+  // la vista a la ficha para que el clic tenga respuesta visible.
+  useEffect(() => {
+    if (!ficha || typeof window === 'undefined') return;
+    if (typeof window.matchMedia !== 'function') return;
+    if (!window.matchMedia('(max-width: 1023px)').matches) return;
+    fichaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [ficha, seleccion]);
+
+  function actualizar(cambio: Partial<BorradorCasa>) {
+    const nuevo = { ...borrador, ...cambio };
+    setBorrador(nuevo);
+    const parseado = desdeBorrador(nuevo);
+    if (parseado.datos) setCasa(parseado.datos);
+  }
+
+  function cargarEjemplo() {
+    setBorrador(aBorrador(CASA_EJEMPLO));
+    setCasa(CASA_EJEMPLO);
+  }
+
+  function restablecer() {
+    setBorrador(aBorrador(DATOS_CASA_INICIAL));
+    setCasa(DATOS_CASA_INICIAL);
+  }
+
+  function agregarMetrado() {
+    if (!metrado) return;
+    const ahora = Date.now();
+    reemplazarPartidasModelo(metrado.partidas.map((partida, indice) => ({
+      id: `modelo-${partida.id}`,
+      titulo: partida.titulo,
+      detalle: partida.detalle,
+      resultado: partida.resultado,
+      timestamp: ahora + indice,
+    })));
+    setMetradoAgregado(true);
+  }
+
+  function descargarPdfMetrado() {
+    if (!metrado) return;
+    const { lineas } = totalizarObra(metrado.partidas, {});
+    exportarReportePdf({
+      titulo: `Metrado orientativo — ${datos.nombre}`,
+      etapasStr: metrado.partidas
+        .map(partida => `${partida.titulo} (${partida.detalle})`)
+        .join(' · '),
+      items: lineas.map(linea => ({
+        nombre: linea.nombre,
+        cantidad: linea.cantidad,
+        unidad: linea.unidad,
+        desglose: linea.desglose,
+      })),
+      pasos: [
+        `Modelo: ${datos.nombre}, ${datos.pisos} piso(s), ${datos.largo} × ${datos.ancho} m, ${datos.nPanosX}×${datos.nPanosY} paños.`,
+        `Sistema: ${datos.sistema === 'confinada' ? 'albañilería confinada' : 'pórticos'}; f'c = ${datos.fc} kg/cm²; zona sísmica ${datos.zonaSismica}.`,
+        ...metrado.supuestos,
+        ...metrado.avisos,
+        'Este PDF sale sin precios: el presupuesto se arma en Mi obra con tus precios y el metrado agregado.',
+      ],
+    });
+  }
+
+  function prepararContexto(luzSeleccionada?: number) {
+    if (!modelo) return;
+
+    const luzMayor = modelo.planta.panos.reduce(
+      (mayor, pano) => Math.max(mayor, pano.anchoX, pano.anchoY),
+      0,
+    );
+    const luz = Math.max(1, Number((luzSeleccionada ?? luzMayor).toFixed(2)));
+
+    setContexto({
+      pisos: modelo.datos.pisos,
+      sistema: modelo.datos.sistema,
+      luz,
+      alturaPiso: modelo.datos.alturaPiso,
+      suelo: modelo.datos.suelo === 'manual' ? 'intermedio' : modelo.datos.suelo,
+      ...(modelo.datos.pa !== undefined ? { pa: modelo.datos.pa } : {}),
+      planta: {
+        largo: modelo.datos.largo,
+        ancho: modelo.datos.ancho,
+        nPanosX: modelo.datos.nPanosX,
+        nPanosY: modelo.datos.nPanosY,
+      },
+    });
+  }
+
+  function usarEnCalculadoras() {
+    prepararContexto();
+    onIrCalculadoras();
+  }
+
+  function abrirCalculadoraElemento(id: EtapaId, luz: number, precarga: PrecargaCalculadora) {
+    prepararContexto(luz);
+    onAbrirCalculadora(id, precarga);
+  }
+
+  return (
+    <div className="page">
+      <div className="calc-header">
+        <button className="btn-back" onClick={onBack} aria-label="Volver al inicio">←</button>
+        <div>
+          <div className="calc-title">🏡 Modelo de mi casa</div>
+          <div className="form-hint" style={{ marginTop: 2 }}>
+            Losa → vigas → columnas / muros → cimentación
+          </div>
+        </div>
+      </div>
+
+      <div className="sugerir-card modelo-entrada" style={{ marginBottom: 14 }}>
+        <div className="sugerir-head">
+          <div>
+            <div className="sugerir-title">De la planta al modelo completo</div>
+            <div className="sugerir-sub">
+              Ajusta las medidas y mira cómo se conectan losa, vigas, columnas, muros y cimentación.
+              Es una vista orientativa para una casa de 1–2 pisos.
+            </div>
+          </div>
+          <span className="sugerir-beta">ORIENTATIVO</span>
+        </div>
+        <div className="modelo-entrada-flujo">
+          <span><b>1</b> Losa</span> →
+          <span><b>2</b> Vigas</span> →
+          <span><b>3</b> Columnas y muros</span> →
+          <span><b>4</b> Cimentación</span>
+        </div>
+        <div className="form-hint">
+          El plano 2D, el volumen 3D y el metrado salen del mismo modelo. Las cantidades se
+          convierten en partidas que puedes llevar a Mi obra.
+        </div>
+      </div>
+
+      <div className="modelo-grid">
+        <div className="modelo-col modelo-col-form">
+          <ModeloTablero
+            borrador={borrador}
+            errores={parseo.errores}
+            onCambio={actualizar}
+            onEjemplo={cargarEjemplo}
+            onRestablecer={restablecer}
+          />
+        </div>
+
+        <div className="modelo-col modelo-col-visual">
+          {modelo && resultado ? (
+            <ViewerShell
+              icon="🏗️"
+              titulo="Modelo estructural"
+              tabs={[
+                { id: '2d', label: 'Planta 2D' },
+                { id: '3d', label: 'Volumen 3D' },
+              ]}
+              tab={vista}
+              onTab={id => setVista(id as Vista)}
+              badges={[
+                { id: 'sello', icon: '⚠️', label: 'Sello', value: 'ORIENTATIVO', tone: 'amber' },
+                { id: 'reglas', icon: '📐', label: 'Reglas', value: resultado.reglasVersion },
+              ]}
+            >
+              {vista === '2d'
+                ? (
+                  <PlanoEstructural2D
+                    modelo={modelo}
+                    resultado={resultado}
+                    seleccion={seleccion}
+                    onSeleccion={setSeleccion}
+                  />
+                )
+                : (
+                  <ModeloIsometrico3D
+                    modelo={modelo}
+                    resultado={resultado}
+                    seleccion={seleccion}
+                    onSeleccion={setSeleccion}
+                  />
+                )}
+            </ViewerShell>
+          ) : (
+            <div className="aviso bad">
+              <span className="aviso-icon">⚠️</span>
+              <div>
+                <strong>No se pudo generar el modelo.</strong>
+                <div style={{ marginTop: 4 }}>{errorModelo}</div>
+              </div>
+            </div>
+          )}
+
+          <div className="sugerir-card" style={{ marginTop: 14 }}>
+            <div className="sugerir-title" style={{ fontSize: '0.86rem' }}>Cómo leer el modelo</div>
+            <div className="form-hint" style={{ marginTop: 6, lineHeight: 1.55 }}>
+              <b>Planta 2D:</b> ejes, paños de losa, dirección de viguetas, vigas, columnas, muros,
+              cimentación y escalera. Las cotas están en metros.<br />
+              <b>Volumen 3D:</b> el mismo modelo en isométrico. La altura está exagerada 1.6× para
+              que se lea la estructura; no es una perspectiva a escala. Toca una losa, viga,
+              columna, muro, cimiento o la escalera para abrir su ficha.
+            </div>
+          </div>
+        </div>
+
+        <div className="modelo-col modelo-col-resumen">
+          {modelo && resultado ? (
+            <>
+              <ModeloResumen
+                datos={datos}
+                modelo={modelo}
+                resultado={resultado}
+                onIrCalculadoras={usarEnCalculadoras}
+                onAbrirEdificio={onAbrirEdificio}
+              />
+              {ficha && (
+                <div ref={fichaRef} style={{ marginTop: 14 }}>
+                  <ModeloFicha
+                    ficha={ficha}
+                    resultado={resultado}
+                    onCerrar={() => setSeleccion(null)}
+                    onAbrirCalculadora={id => abrirCalculadoraElemento(id, ficha.luzSugerida, ficha.precarga)}
+                  />
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="aviso warn">
+              <span className="aviso-icon">✏️</span>
+              <div>Corrige los datos del tablero para volver a calcular el resumen.</div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {modelo && resultado && (
+        <ModeloWhatIf datos={modelo.datos} resultado={resultado} />
+      )}
+
+      {metrado && resultado && (
+        <ModeloMetrado
+          datos={datos}
+          resultado={resultado}
+          metrado={metrado}
+          agregado={metradoAgregado}
+          onAgregar={agregarMetrado}
+          onVerObra={onIrMiObra}
+          onDescargarPdf={descargarPdfMetrado}
+        />
+      )}
+    </div>
+  );
+};

@@ -9,8 +9,11 @@ import { CalcAcabados }  from './pages/CalcAcabados';
 import { CalcEscalera }  from './pages/CalcEscalera';
 import { MiObra }        from './pages/MiObra';
 import { Edificio }      from './pages/Edificio';
+import { ModeloCasa }    from './pages/ModeloCasa';
+import { ModeloWizard }  from './pages/ModeloWizard';
 import { ETAPAS, getEtapa } from './config/etapas';
 import type { EtapaId } from './config/etapas';
+import type { PrecargaCalculadora } from './engine/modelo/precarga';
 
 type Tab = 'inicio' | 'obra';
 type Calc = EtapaId | null;
@@ -42,6 +45,11 @@ const PREGUNTAS_FRECUENTES = [
       'Sí. En Mi obra cada material tiene un check. Marca lo que ya compraste, mira el avance de tu lista y compártela por WhatsApp con tu maestro o con la ferretería. La lista también viaja en el respaldo JSON.',
   },
   {
+    pregunta: '¿Puedo predimensionar mi casa completa?',
+    respuesta:
+      'Sí, para una casa de 1 a 2 pisos con planta rectangular y ejes regulares. La sección Modelo de mi casa conecta losa, vigas, columnas, muros y cimentación en un solo modelo, con plano 2D y volumen 3D orientativos. Si la planta es irregular, el sistema es de pórticos o la casa tiene 3+ pisos, la app deriva a un ingeniero.',
+  },
+  {
     pregunta: '¿Puedo usarla para un edificio de 3 a 5 pisos?',
     respuesta:
       'Sí, con planos. La sección Edificio te permite organizar las partidas por piso, pero no sugiere medidas estructurales para 3 a 5 pisos: esas las define un ingeniero colegiado.',
@@ -52,6 +60,10 @@ export default function App() {
   const [tab, setTab]   = useState<Tab>('inicio');
   const [calc, setCalc] = useState<Calc>(null);
   const [enEdificio, setEnEdificio] = useState(false);
+  const [enModelo, setEnModelo] = useState(false);
+  const [wizardCasa, setWizardCasa] = useState(false);
+  const [precarga, setPrecarga] = useState<PrecargaCalculadora | null>(null);
+  const [calcDesdeModelo, setCalcDesdeModelo] = useState(false);
   const [modoObra, setModoObra] = useState(() => {
     try {
       return localStorage.getItem('metra-modo-obra') === '1';
@@ -60,6 +72,8 @@ export default function App() {
     }
   });
   const etapas = useObraStore(s => s.etapas);
+  const casa = useObraStore(s => s.casa);
+  const setCasa = useObraStore(s => s.setCasa);
   const proyectos = useObraStore(s => s.proyectos);
   const proyectoActivoId = useObraStore(s => s.proyectoActivoId);
   const pisoActivo = useObraStore(s => s.pisoActivo);
@@ -68,7 +82,7 @@ export default function App() {
   // Cada cambio de pantalla debe empezar arriba.
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [tab, calc, enEdificio]);
+  }, [tab, calc, enEdificio, enModelo, wizardCasa]);
 
   // Deep-link desde landings y enlaces compartidos: metraperu.com/#muros
   // abre esa calculadora. #mi-obra abre Mi obra.
@@ -77,12 +91,30 @@ export default function App() {
       const h = window.location.hash.replace('#', '').toLowerCase();
       if (h === 'mi-obra' || h === 'obra') {
         setEnEdificio(false);
+        setEnModelo(false);
+        setWizardCasa(false);
+        setPrecarga(null);
+        setCalcDesdeModelo(false);
         setCalc(null);
         setTab('obra');
         return;
       }
+      if (h === 'casa' || h === 'modelo') {
+        setEnEdificio(false);
+        setPrecarga(null);
+        setCalcDesdeModelo(false);
+        setCalc(null);
+        setTab('inicio');
+        setWizardCasa(false);
+        setEnModelo(true);
+        return;
+      }
       if (ETAPAS.some(e => e.id === h)) {
         setEnEdificio(false);
+        setEnModelo(false);
+        setWizardCasa(false);
+        setPrecarga(null);
+        setCalcDesdeModelo(false);
         setTab('inicio');
         setCalc(h as Calc);
       }
@@ -107,21 +139,43 @@ export default function App() {
       document.title = `${getEtapa(calc).nombre} | Metra Perú`;
     } else if (enEdificio) {
       document.title = 'Edificio de 3 a 5 pisos | Metra Perú';
+    } else if (wizardCasa) {
+      document.title = 'Predimensiona mi casa | Metra Perú';
+    } else if (enModelo) {
+      document.title = 'Modelo de mi casa | Metra Perú';
     } else if (tab === 'obra') {
       document.title = 'Mi obra y lista de compra | Metra Perú';
     } else {
       document.title = 'Calculadora de materiales de construcción | Metra Perú';
     }
-  }, [calc, enEdificio, tab]);
+  }, [calc, enEdificio, enModelo, tab, wizardCasa]);
 
   function abrirCalc(id: Calc) {
     setEnEdificio(false);
+    setEnModelo(false);
+    setWizardCasa(false);
+    setPrecarga(null);
+    setCalcDesdeModelo(false);
+    setCalc(id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function abrirCalcDesdeModelo(id: EtapaId, datosPrecarga: PrecargaCalculadora) {
+    setEnEdificio(false);
+    setEnModelo(false);
+    setWizardCasa(false);
+    setPrecarga(datosPrecarga);
+    setCalcDesdeModelo(true);
     setCalc(id);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function volverInicio() {
     setEnEdificio(false);
+    setEnModelo(false);
+    setWizardCasa(false);
+    setPrecarga(null);
+    setCalcDesdeModelo(false);
     setCalc(null);
     setTab('inicio');
   }
@@ -129,16 +183,24 @@ export default function App() {
   // Render de calculadora activa
   const renderCalc = () => {
     if (!calc) return null;
-    const back = () => { setCalc(null); };
+    const back = () => {
+      setCalc(null);
+      setPrecarga(null);
+      if (calcDesdeModelo) {
+        setCalcDesdeModelo(false);
+        setEnModelo(true);
+        setWizardCasa(false);
+      }
+    };
     try {
       switch (calc) {
-        case 'cimientos': return <CalcCimientos onBack={back} />;
-        case 'zapata':     return <CalcZapata     onBack={back} />;
-        case 'muros':     return <CalcMuros     onBack={back} />;
-        case 'columnas':  return <CalcColumnas  onBack={back} />;
-        case 'vigas':     return <CalcVigas     onBack={back} />;
-        case 'losa':      return <CalcLosa      onBack={back} />;
-        case 'escalera':  return <CalcEscalera  onBack={back} />;
+        case 'cimientos': return <CalcCimientos onBack={back} precarga={precarga ?? undefined} />;
+        case 'zapata':     return <CalcZapata     onBack={back} precarga={precarga ?? undefined} />;
+        case 'muros':     return <CalcMuros     onBack={back} precarga={precarga ?? undefined} />;
+        case 'columnas':  return <CalcColumnas  onBack={back} precarga={precarga ?? undefined} />;
+        case 'vigas':     return <CalcVigas     onBack={back} precarga={precarga ?? undefined} />;
+        case 'losa':      return <CalcLosa      onBack={back} precarga={precarga ?? undefined} />;
+        case 'escalera':  return <CalcEscalera  onBack={back} precarga={precarga ?? undefined} />;
         case 'acabados':  return <CalcAcabados  onBack={back} />;
         default:          console.error('[APP] DESCONOCIDA', calc); return <div style={{ padding: 20 }}>Calculadora: {String(calc)}</div>;
       }
@@ -175,7 +237,7 @@ export default function App() {
           </button>
           <button
             className="header-obra-badge"
-            onClick={() => { setEnEdificio(false); setTab('obra'); setCalc(null); }}
+            onClick={() => { setEnEdificio(false); setEnModelo(false); setWizardCasa(false); setTab('obra'); setCalc(null); }}
           >
             🗂️ Mi obra {etapas.length > 0 && `(${etapas.length})`}
           </button>
@@ -197,6 +259,41 @@ export default function App() {
             onIrCalculadoras={() => { setEnEdificio(false); setTab('inicio'); setCalc(null); }}
             onVerObra={() => { setEnEdificio(false); setTab('obra'); setCalc(null); }}
           />
+        ) : enModelo ? (
+          wizardCasa ? (
+            <ModeloWizard
+              casaInicial={casa}
+              onComplete={(datos) => {
+                setCasa(datos);
+                setWizardCasa(false);
+              }}
+              onCancel={volverInicio}
+              onAbrirTablero={(datos) => {
+                if (datos) setCasa(datos);
+                setWizardCasa(false);
+              }}
+            />
+          ) : (
+            <ModeloCasa
+              onBack={() => { setEnModelo(false); setWizardCasa(false); }}
+              onIrCalculadoras={() => { setEnModelo(false); setWizardCasa(false); setTab('inicio'); setCalc(null); }}
+              onAbrirEdificio={() => {
+                setEnModelo(false);
+                setWizardCasa(false);
+                setEnEdificio(true);
+                setCalc(null);
+                setTab('inicio');
+              }}
+              onIrMiObra={() => {
+                setEnModelo(false);
+                setWizardCasa(false);
+                setEnEdificio(false);
+                setCalc(null);
+                setTab('obra');
+              }}
+              onAbrirCalculadora={abrirCalcDesdeModelo}
+            />
+          )
         ) : tab === 'inicio' ? (
           <div className="page">
             {/* Hero: portada de plano */}
@@ -215,6 +312,58 @@ export default function App() {
                   <span className="sello">Sin registro</span>
                   <span className="sello">Offline</span>
                 </div>
+              </div>
+            </div>
+
+            {/* Puerta de entrada al modelo de casa completa (F2) */}
+            <div className="sugerir-card modelo-entrada" style={{ marginBottom: 20 }}>
+              <div className="sugerir-head">
+                <div>
+                  <div className="sugerir-title">🏡 Modelo de mi casa completa</div>
+                  <div className="sugerir-sub">
+                    Ajusta la planta y mira losa, vigas, columnas, muros y cimentación conectados
+                    en una sola vista. Casa de 1–2 pisos.
+                  </div>
+                </div>
+                <span className="sugerir-beta">NUEVO · ORIENTATIVO</span>
+              </div>
+              <div className="modelo-entrada-flujo">
+                <span><b>1</b> Losa</span> →
+                <span><b>2</b> Vigas</span> →
+                <span><b>3</b> Columnas y muros</span> →
+                <span><b>4</b> Cimentación</span>
+              </div>
+              <div className="modelo-entrada-acciones">
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => {
+                    setWizardCasa(true);
+                    setEnModelo(true);
+                    setEnEdificio(false);
+                    setCalc(null);
+                    setTab('inicio');
+                  }}
+                >
+                  Predimensiona mi casa
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    setWizardCasa(false);
+                    setEnModelo(true);
+                    setEnEdificio(false);
+                    setCalc(null);
+                    setTab('inicio');
+                  }}
+                >
+                  Prefiero el tablero completo
+                </button>
+              </div>
+              <div className="form-hint">
+                Tres pasos rápidos o el tablero completo. Para 3+ pisos, plantas irregulares o
+                pórticos, el modelo deriva a un ingeniero.
               </div>
             </div>
 
@@ -255,7 +404,7 @@ export default function App() {
               <button
                 className="btn-secondary"
                 style={{ marginTop: 10 }}
-                onClick={() => { setEnEdificio(true); setCalc(null); setTab('inicio'); }}
+                onClick={() => { setEnEdificio(true); setEnModelo(false); setWizardCasa(false); setCalc(null); setTab('inicio'); }}
               >
                 {proyectoActivo ? `Continuar en Piso ${pisoActivo}` : 'Entrar a la sección Edificio'}
               </button>
@@ -380,7 +529,7 @@ export default function App() {
             </footer>
           </div>
         ) : (
-          <MiObra onIrCalculadoras={() => { setEnEdificio(false); setTab('inicio'); setCalc(null); }} />
+          <MiObra onIrCalculadoras={() => { setEnEdificio(false); setEnModelo(false); setWizardCasa(false); setTab('inicio'); setCalc(null); }} />
         )}
       </main>
 
@@ -388,17 +537,27 @@ export default function App() {
       <nav className="bottom-nav">
         <button
           id="nav-inicio"
-          className={`nav-tab ${tab === 'inicio' && !calc && !enEdificio ? 'active' : ''}`}
+          className={`nav-tab ${tab === 'inicio' && !calc && !enEdificio && !enModelo ? 'active' : ''}`}
           onClick={volverInicio}
         >
           <span className="nav-icon">🏠</span>
           Inicio
         </button>
+        {enModelo && !calc && (
+          <button
+            id="nav-modelo"
+            className="nav-tab active"
+            onClick={() => { setEnModelo(true); setWizardCasa(false); setEnEdificio(false); setCalc(null); setTab('inicio'); }}
+          >
+            <span className="nav-icon">🏡</span>
+            Mi casa
+          </button>
+        )}
         {enEdificio && !calc && (
           <button
             id="nav-edificio"
             className="nav-tab active"
-            onClick={() => { setEnEdificio(true); setCalc(null); setTab('inicio'); }}
+            onClick={() => { setEnEdificio(true); setEnModelo(false); setWizardCasa(false); setCalc(null); setTab('inicio'); }}
           >
             <span className="nav-icon">🏢</span>
             Edificio
@@ -415,8 +574,8 @@ export default function App() {
         )}
         <button
           id="nav-mi-obra"
-          className={`nav-tab ${tab === 'obra' && !calc && !enEdificio ? 'active' : ''}`}
-          onClick={() => { setEnEdificio(false); setTab('obra'); setCalc(null); }}
+          className={`nav-tab ${tab === 'obra' && !calc && !enEdificio && !enModelo ? 'active' : ''}`}
+          onClick={() => { setEnEdificio(false); setEnModelo(false); setWizardCasa(false); setTab('obra'); setCalc(null); }}
         >
           <span className="nav-icon">🗂️</span>
           Mi obra {etapas.length > 0 && <span className="nav-count">{etapas.length}</span>}

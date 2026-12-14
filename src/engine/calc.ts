@@ -865,7 +865,7 @@ export interface ZapataDimensiones {
  * los tres muestren SIEMPRE la misma zapata.
  */
 export function dimensionarZapata(
-  p: Pick<ParamsZapata, 'bCol' | 'hCol' | 'carga' | 'suelo' | 'pa' | 'espesor'>
+  p: Pick<ParamsZapata, 'bCol' | 'hCol' | 'carga' | 'suelo' | 'pa' | 'espesor' | 'lado'>
 ): ZapataDimensiones | { error: string } {
   let pa = p.pa;
   if (p.suelo === 'blando') pa = 0.8;
@@ -882,6 +882,12 @@ export function dimensionarZapata(
   if (lado < Math.max(p.bCol, p.hCol) / 100 + 0.2) {
     lado = Math.max(Math.max(p.bCol, p.hCol) / 100 + 0.3, lado);
     lado = Math.ceil(lado * 20) / 20;
+  }
+  // El modelo puede haber adoptado un lado mayor (mínimo de vivienda,
+  // redondeo o criterio de cimiento). Se respeta como mínimo, nunca se reduce
+  // el área calculada por equilibrio.
+  if (p.lado && p.lado > 0) {
+    lado = Math.ceil(Math.max(lado, p.lado) * 20) / 20;
   }
 
   const espesor = p.espesor && p.espesor > 0
@@ -954,7 +960,7 @@ export function calcZapata(p: ParamsZapata): Resultado {
     `   • Carga axial: ${p.carga} tn → ${(p.carga * 1000 * MAYORACION_ZAPATA).toFixed(0)} kg (incluye 10% por peso propio y relleno encima; criterio práctico de obra).`,
     `   • Área requerida: ${cargaKg.toFixed(0)} kg ÷ (${pa} kg/cm² × 10000 cm²/m²) = ${areaReqM2.toFixed(3)} m².`,
     `2. DIMENSIONADO DE ZAPATA (cuadrada):`,
-    `   • Lado adoptado B×H: ${B.toFixed(2)} m × ${H.toFixed(2)} m (área ${areaZap.toFixed(3)} m²).`,
+    `   • Lado adoptado B×H: ${B.toFixed(2)} m × ${H.toFixed(2)} m (área ${areaZap.toFixed(3)} m²).${p.lado ? ` Lado del modelo: ${p.lado.toFixed(2)} m.` : ''}`,
     `   • Presión que transmite: ${cargaKg} ÷ ${areaZap.toFixed(3)} = ${(cargaKg / areaZap).toFixed(0)} kg/m² < ${pa*10000} kg/m².`,
     `   • Espesor h: ${espesor.toFixed(2)} m.`,
     `3. ARMADO INFERIOR (orientativo en ambas direcciones):`,
@@ -1017,6 +1023,8 @@ export function calcEscalera(p: ParamsEscalera): Resultado {
   const n = Math.max(3, Math.ceil((p.altura * 100) / 18));
   const ch = (p.altura * 100) / n;              // contrahuella exacta (cm)
   const hu = p.huella === 'auto' ? 27 : Number(p.huella); // huella (cm)
+  if (!Number.isFinite(hu) || hu <= 0)
+    return { error: 'Ingresa la huella del escalón en cm (por ejemplo 25, 27 u 28).' };
   const nHuellas = n - 1;
   const desH = (nHuellas * hu) / 100;           // desarrollo horizontal (m)
   // Lanza: corre paralela a la línea de narices (n−1 huellas), no de piso a piso.
@@ -1038,6 +1046,10 @@ export function calcEscalera(p: ParamsEscalera): Resultado {
     avisos.push({ n: 'bad', t: `Contrahuella ${ch.toFixed(1)} cm: supera el máximo normativo de 0.18 m para vivienda (RNE A.010/A.020, Art. 29/15). Revisa la altura entre pisos.` });
   if (ch < 15)
     avisos.push({ n: 'warn', t: `Contrahuella ${ch.toFixed(1)} cm: muy baja; la escalera queda larga y pesada.` });
+  if (hu < 25)
+    avisos.push({ n: 'bad', t: `Huella ${hu} cm: por debajo del mínimo normativo de 0.25 m (RNE A.010 Art. 29 / A.020 Art. 15). Con 25 cm el pie ya apoya completo.` });
+  if (hu > 35)
+    avisos.push({ n: 'warn', t: `Huella ${hu} cm: muy profunda para vivienda; lo usual es 25 a 30 cm. Alarga el tramo y gasta más concreto.` });
   if (p.ancho < 0.90)
     avisos.push({ n: 'warn', t: `Ancho ${p.ancho} m: entre muros el mínimo es 0.90 m (RNE A.020 Art. 15.1); 0.80 m solo si un lado está abierto.` });
   if (p.altura > 3.5)
@@ -1088,6 +1100,7 @@ export function calcEscalera(p: ParamsEscalera): Resultado {
   const pasos = [
     `1. GEOMETRÍA (${n} contrahuellas y ${nHuellas} huellas):`,
     `   • Contrahuella: ${p.altura} m ÷ ${n} = ${ch.toFixed(1)} cm · Huella: ${hu} cm.`,
+    `   • Huella mínima normativa: 25 cm → ${hu >= 25 ? `cumple (${hu} cm)` : `NO cumple (${hu} cm)`}.`,
     `   • Desarrollo horizontal: ${nHuellas} × ${hu} cm = ${desH.toFixed(2)} m (la última huella es el piso superior) · Pendiente: ${pend.toFixed(1)}°.`,
     `   • Ergonomía Blondel: 2 × ${ch.toFixed(1)} + ${hu} = ${blondel.toFixed(1)} cm (ideal 60 a 64).`,
     `2. CONCRETO ESTRUCTURAL (f'c = ${p.fc} kg/cm²):`,

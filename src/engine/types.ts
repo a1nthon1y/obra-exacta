@@ -126,7 +126,7 @@ export interface ParamsAcabados {
 export interface ParamsEscalera {
   altura: number;          // m — altura entre pisos (nivel a nivel)
   ancho: number;           // m — ancho libre del tramo
-  huella: 'auto' | number; // cm — 'auto' = 27 (típico vivienda)
+  huella: 'auto' | number; // cm — 'auto' = 27 (típico vivienda), mínimo normativo 25
   lanza?: number;          // cm — espesor de la losa (lanza). Usual 12–20, default 15
   fc: 140 | 175 | 210 | 245 | 280;
 }
@@ -142,6 +142,8 @@ export interface ParamsZapata {
   dVar: string;      // diámetro varilla
   fc: 140 | 175 | 210 | 245 | 280;
   cant: number;      // número de zapatas
+  /** Lado ya adoptado por el modelo estructural (m); opcional, nunca reduce el cálculo. */
+  lado?: number;
 }
 
 export type ParamsCalculo =

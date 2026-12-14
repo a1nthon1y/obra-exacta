@@ -1,7 +1,330 @@
 # Metra Perú — estado para continuar
 
 Fecha de corte: 23/10/2026
-Última actualización: 12/11/2026 — vista de escritorio + 9 landings SEO por calculadora
+Última actualización: 14/12/2026 — F4: clic 3D, precarga exacta y “¿qué cambia si…?”
+
+## Cambios 14/12/2026 — F4 completa: 3D clicable, precarga exacta y escenarios
+
+- **Clic en 3D (`ModeloIsometrico3D.tsx`):** el volumen isométrico acepta
+  `seleccion` y `onSeleccion` con el mismo patrón táctil/teclado que el plano
+  2D. Son clicables las losas (ahora dibujadas por paño), vigas, columnas,
+  muros, cimientos y escalera; el elemento activo se resalta y las líneas
+  delgadas tienen una zona de toque transparente. La ficha es la misma que en
+  2D y la selección se conserva al cambiar de vista.
+- **Precarga exacta por elemento (`src/engine/modelo/precarga.ts`):**
+  `fichaElemento` devuelve ahora `precarga` con los valores reales del
+  elemento (losa: luz/ancho/espesor; viga: b/h/luz/cantidad/sistema/f’c/recubrimiento;
+  columna: b/h/alto/acero/sistema/f’c; muro: largo/alto/espesor; cimiento
+  corrido: largo/ancho/profundidad/sobrecimiento; zapata: columna/carga/suelo/lado;
+  escalera: altura/ancho/huella/lanza). Es un payload efímero en estado de
+  `App`, no se persiste en `localStorage`.
+- **Calculadoras (`CalcVigasLosa`, `CalcColumnas`, `CalcMuros`, `CalcCimientos`,
+  `CalcZapata`, `CalcEscalera`):** aceptan `precarga` opcional y abren el
+  formulario real lleno. Columna y zapata abren directo en modo “medida”;
+  `PrecargaAviso` recuerda que los datos vienen del modelo. Al volver con
+  la flecha ← se regresa al modelo, no al inicio.
+- **“¿Qué cambia si…?” (`src/engine/modelo/escenarios.ts`, `ModeloWhatIf.tsx`):**
+  presets generados desde los datos actuales: un piso más (si hay 1), cambiar a
+  pórticos, suelo más blando, un paño menos en X y planta 20 % más larga.
+  Cada escenario reconstruye el mismo modelo y compara losa, viga, columna,
+  cimiento, carga total, densidad de muros y `requiereIngeniero`. Si el
+  escenario sale de la envolvente, muestra el motivo y ofrece copiar el brief
+  del escenario para el ingeniero antes de comprar.
+- **Pruebas:** 190/190. Nuevas: `precarga.test.ts` (geometría y datos exactos
+  por tipo, incluida zapata en pórticos y escalera), `escenarios.test.ts`
+  (presets, carga, columnas, pórticos, suelo blando y escenario inválido),
+  render SSR del 3D con selección y del panel “¿qué cambia si…?”, y asserts de
+  precarga en `fichaModelo.test.ts`.
+
+Verificado: `npm test` (190/190), `npx tsc -b`, `npx oxlint src` (0), `npm run build` (OK; se mantiene el warning de chunk >500 kB por Three.js).
+
+## Cambios 12/12/2026 — Densidad de muros E.070 (no era una “Tabla 2”)
+
+- **Corrección normativa:** E.070 no trae una tabla de densidades. Su **Tabla 2**
+  es la de limitaciones de la unidad de albañilería. La densidad mínima está en
+  la **fórmula 19.2b**: `ΣL·t / Ap ≥ Z·U·S·N / 56`.
+- **Motor nuevo `src/engine/modelo/densidad.ts`:** calcula la densidad en X e Y,
+  el mínimo por zona/suelo/pisos y los estados `ok`, `warn` y `bad`. Solo cuenta
+  muros con `L ≥ 1.20 m` y usa el espesor efectivo de 0.13 m.
+- **Factores E.030 2018:** `Z` 0.10/0.25/0.35/0.45 para zonas 1–4, `U = 1.00`
+  para vivienda y `S` de la Tabla 3. El tablero no pregunta el perfil E.030, así
+  que se deriva: duro→S1, intermedio/manual→S2, blando→S3. Es un supuesto
+  declarado, no un dato del estudio.
+- **Chequeo accionable:** `ok` si ambas direcciones cumplen; `warn` si quedan
+  entre 90 % y 100 % del mínimo; `bad` si alguna queda por debajo del 90 % o no
+  hay muros útiles. Un `bad` ya activa `requiereIngeniero`.
+- **Consistencia:** `resumenCargas` usa el mismo helper, así que
+  `densidadMurosX/Y` y el chequeo no pueden divergir. El resumen y el brief
+  incluyen una fila “Densidad de muros” con X/Y, mínimo y aviso de perfil
+  E.030 asumido.
+- **Reglas nuevas:** `muro.densidadMinimaDenominador = 56`,
+  `muro.longitudMinimaPortante = 1.20`, `muro.densidadAviso = 0.90`,
+  `sismo.zonaZ`, `sismo.factorUsoVivienda` y `sismo.factorSuelo`. Versión
+  `2026.12-f0.3`; todas en `por-validar`.
+- **Limitaciones declaradas:** el modelo asume muros en todos los ejes, no
+  descuenta vanos y usa el denominador 56 de E.070 2006. La propuesta 2021 usa
+  60; si se adopta, el mínimo baja. Validar con ingeniero.
+- **Pruebas:** 174/174. Nuevas: 4 de `densidad.test.ts` (fórmula, franja de
+  aviso, incumplimiento y exclusión de muros < 1.2 m), 2 de integración en
+  `predimensionar.test.ts` (densidad `ok` y densidad insuficiente `bad`), 1 de
+  factores E.030 en `reglas.test.ts` y 1 de la fila de densidad en el resumen.
+
+Verificado: `npm test` (174/174), `npx tsc -b`, `npx oxlint src` (0), `npm run build` (OK; se mantiene el warning de chunk >500 kB por Three.js).
+
+## Cambios 11/12/2026 — Aviso de deflexión y brief más útil
+
+- **Aviso de deflexión en losa (F1/F4):** nuevas reglas
+  `losa.avisoDeflexionEspesor = 22` y `losa.avisoDeflexionLuz = 5.0`. En
+  `verificar.ts`, una losa de 22 cm con luz > 5.0 m queda en `warn` (no en
+  `bad`): sigue dentro de la tabla práctica de 5.5 m, pero se avisa que E.060
+  pediría ~L/20 para losa simplemente apoyada y que el informe de referencia
+  usa 25 cm. No cambia `requiereIngeniero`. En albañilería confinada una luz de
+  5.25 m ya sale roja por la viga > 5 m; el aviso de losa agrega contexto, no un
+  rojo nuevo.
+- **Desglose de cargas en el resumen:** `<details>` “De dónde sale la carga”
+  muestra losa muerta, losa viva, vigas, muros y columnas, con barras
+  proporcionales, totales D/L y carga última. Aclara que la losa muerta usa
+  E.020 Anexo 1 e incluye bloques de aligeramiento. Datos tomados de
+  `resultado.cargas`; no se recalcula nada en la UI.
+- **Brief para el ingeniero:** `textoIngeniero` ahora incluye el desglose de
+  cargas y un “CHECKLIST PARA LA REVISIÓN” (estructuración, losa/deflexión,
+  vigas, columnas, muros E.070, cimentación/E.050, sismo E.030 y refuerzo).
+  El texto copiado y el de WhatsApp son el mismo.
+- **Reglas:** versión `2026.12-f0.2`; las dos reglas nuevas siguen en
+  `por-validar` y `REGLAS.md` las documenta.
+- **Pruebas:** 166/166. Nuevas: aviso de losa a 5.25 m y caso 5.0 m sin aviso;
+  asserts del desglose y del checklist en `modeloVista.test.ts`.
+- **Pendiente F4 (cerrado el 14/12/2026):** clic en 3D, precarga exacta por
+  elemento y “¿qué cambia si…?”. La densidad E.070 se corrigió el 12/12/2026:
+  no hay “Tabla 2” de densidades; se usa la fórmula 19.2b.
+
+Verificado: `npm test` (166/166), `npx tsc -b`, `npx oxlint src` (0), `npm run build` (OK; se mantiene el warning de chunk >500 kB por Three.js).
+
+## Cambios 11/12/2026 — Revisión de `INFORME GUIA ANALISIS 1.pdf`
+
+- **Informe estudiado:** 85 páginas, trabajo académico de Análisis Estructural 1
+  (Universidad Continental) sobre una vivienda de 4 niveles en Yaután, Casma.
+  No es norma ni diseño firmado. El análisis completo queda en
+  `INFORME-GUIA-ANALISIS.md`.
+- **Hallazgo principal:** el informe usa 350 kg/m² para una losa aligerada de
+  25 cm (E.020, Anexo 1). Nuestro motor calculaba solo el volumen de concreto
+  (240 kg/m² a 25 cm), sin bloques de aligeramiento. La carga muerta estaba
+  subestimada entre 90 y 150 kg/m².
+- **Corrección:** nueva regla `carga.pesoLosaAligerada` (17→280, 20→300,
+  22→320, 25→350, 30→420 kg/m²) en `reglas-estructurales.json`, usada por
+  `cargas.ts` con interpolación para espesores intermedios. El volumen de
+  concreto de `tablas.json` se conserva solo para metrado de materiales.
+  Versión de reglas en ese corte: `2026.12-f0.1` (hoy `2026.12-f0.2`).
+- **Contraste:** se mantienen la envolvente de 1–2 pisos, la tabla de losa de
+  22 cm hasta 5.5 m y la derivación de pórticos a ingeniero. El informe usa
+  25 cm para 5.25 m y 30×40 cm para 4 pisos; son referencias más conservadoras,
+  no valores adoptados. Tampoco se copiaron sus cargas vivas de “archivo/cuarto
+  de proyección”, que son un error de ocupación.
+- **Documentación:** `REGLAS.md` y `PLAN-PREDIMENSIONADO.md` actualizados con la
+  tabla de E.020. `INFORME-GUIA-ANALISIS.md` resume datos, coincidencias,
+  diferencias, debilidades del informe y pendientes.
+- **Pruebas:** 165/165. Se actualizaron los valores esperados de
+  `cargas.test.ts` (17 cm: 280/480/680 kg/m²) y se agregó la interpolación de
+  24 cm (340 kg/m²).
+
+Verificado: `npm test` (165/165), `npx tsc -b`, `npx oxlint src` (0), `npm run build` (OK; se mantiene el warning de chunk >500 kB por Three.js).
+
+## Cambios 11/12/2026 — Ficha 2D y wizard de entrada (F4 parcial; cerrado el 14/12/2026)
+
+- **Ficha de elemento en el plano 2D:** `PlanoEstructural2D` acepta `seleccion` y
+  `onSeleccion`; los paños, vigas, columnas, muros, cimientos y escalera son
+  clicables (ratón, Enter o espacio) y se resaltan. La ficha se arma con
+  `fichaElemento` (`src/components/fichaModelo.ts`) y se muestra con
+  `ModeloFicha.tsx`: medidas, regla aplicada, aviso si el modelo requiere
+  ingeniero y botón para abrir la calculadora experta.
+- **Contexto al abrir la calculadora:** al pulsar “Abrir calculadora de …” se
+  escribe el contexto compartido (`luz`, pisos, sistema, altura, suelo, planta)
+  con la luz del elemento seleccionado y se abre la etapa correspondiente. En
+  ese corte no precargaba todos los campos exactos; hoy lo hace el payload de
+  `src/engine/modelo/precarga.ts` (ver sección del 14/12/2026).
+- **Wizard “Predimensiona mi casa”:** `ModeloWizard.tsx` hace tres pasos (casa,
+  medidas, suelo/material), valida con `desdeBorrador`, escribe `casa` y abre el
+  tablero completo. Siempre se puede saltar a “Prefiero llenar el tablero
+  completo”. El deep-link `#casa` sigue abriendo directo el tablero.
+- **Entrada desde Inicio:** la tarjeta del modelo ahora ofrece
+  “Predimensiona mi casa” (wizard) y “Prefiero el tablero completo”. El nav
+  “Mi casa” y los enlaces directos no vuelven a mostrar el wizard.
+- **Pulido:** estilos propios en `src/modelo.css` para progreso, pasos,
+  acciones, resumen y ficha; en móvil se ocultan las etiquetas de paso y los
+  botones se apilan. El 3D era solo lectura en ese corte; el clic con ficha se
+  agregó el 14/12/2026 (ver sección superior).
+- **Pruebas:** 165 en total. Nuevas: 3 de `fichaModelo.test.ts` (seis tipos,
+  cimiento corrido vs zapata, elemento inexistente), 1 de render SSR de
+  `ModeloFicha` y 1 de render SSR del wizard.
+- **Pendiente F4 (cerrado el 14/12/2026):** clic en 3D, precarga exacta por
+  elemento y “¿qué cambia si…?”. La densidad E.070 se corrigió el 12/12/2026:
+  no hay “Tabla 2” de densidades; se usa la fórmula 19.2b.
+
+Verificado: `npm test` (165/165), `npx tsc -b`, `npx oxlint src` (0), `npm run build` (OK).
+
+## Cambios 11/12/2026 — Metrado desde el modelo (F3)
+
+- **Motor puro `src/engine/modelo/metrar.ts`:** `metrarModelo(modelo, resultado)`
+  convierte el modelo ya predimensionado en partidas por familia: losas, vigas,
+  columnas, muros, cimentación y escalera. Reutiliza `calcLosa`, `calcVigas`,
+  `calcColumnas`, `calcMuros`, `calcCimientos`, `calcZapata` y `calcEscalera`;
+  no inventa medidas nuevas.
+- **Agrupación correcta:** los elementos de la planta se calculan una vez y se
+  multiplican por la cantidad de niveles (`modelo.niveles.length`). Cimentación
+  y escalera se miden una sola vez. Los materiales se suman antes de redondear,
+  igual que en `Mi obra`.
+- **Supuestos visibles:** zanja 0.80 m, cimiento ciclópeo 0.50 m, sobrecimiento
+  visible 0.30 m, espesor 0.13 m, 10% de vanos en muros, losa con viguetas en la
+  dirección corta, acero de vigas con armado típico `3 Ø 1/2"` inferior y una
+  escalera por tramo. El metrado no incluye acabados, instalaciones ni
+  movimiento de tierras adicional.
+- **Zapata alineada con el modelo:** `ParamsZapata` acepta un `lado` opcional y
+  `dimensionarZapata` lo respeta como mínimo, sin reducir nunca el área de
+  equilibrio. `metrar.ts` pasa `cimiento.ancho`, así el metrado no subestima las
+  zapatas pequeñas que el modelo elevó al mínimo de vivienda (0.90 m).
+- **UI `src/components/ModeloMetrado.tsx`:** resumen de materiales distintos y
+  partidas desplegables, supuestos, avisos, errores y acciones. Si el modelo
+  `requiereIngeniero`, el botón primario es **copiar datos para el ingeniero**;
+  agregar la estimación a Mi obra queda como acción secundaria con aviso rojo.
+- **Mi obra sin duplicados:** nueva acción `reemplazarPartidasModelo` retira las
+  partidas con id `modelo-*` y agrega las nuevas en bloque. Las partidas
+  manuales del usuario no se tocan. “Agregar/actualizar metrado” es idempotente.
+- **PDF:** `ModeloCasa` descarga un reporte con las partidas consolidadas, los
+  supuestos y el sello orientativo, sin precios; el presupuesto se sigue viendo
+  en Mi obra con los precios del usuario.
+- **Pruebas:** 160 en total. Nuevas: 5 de `metrar.test.ts` (familias, materiales
+  del catálogo, dos pisos, confinada vs pórticos, escalera y sello de ingeniero),
+  1 de `calc.test.ts` para el lado adoptado de zapata y 1 de render SSR de
+  `ModeloMetrado`.
+- **Pendiente F3/F4:** clic elemento → ficha, edición por elemento, wizard
+  “Predimensiona mi casa” y pulido móvil/escritorio. La densidad de muros E.070
+  sigue informativa hasta digitalizar su Tabla 2.
+
+Verificado: `npm test` (160/160), `npx tsc -b`, `npx oxlint src` (0), `npm run build` (OK).
+
+## Cambios 11/12/2026 — Modelo de casa completo (F2)
+
+- **Página `src/pages/ModeloCasa.tsx`:** entrada desde Inicio (“Modelo de mi
+  casa completa”), deep-links `#casa` / `#modelo`, pestaña propia en el nav
+  inferior y título de pestaña. El tablero escribe `DatosCasa` en `obraStore`
+  (`casa`, `setCasa`, `limpiarCasa`); el `ModeloEstructural` se deriva en la
+  página con `crearModelo` + `predimensionarModelo`, sin persistir una segunda
+  fuente de verdad.
+- **Tablero (`ModeloTablero.tsx`):** nombre, 1–2 pisos, confinada/pórticos,
+  largo/ancho, paños X/Y, altura, suelo y q_adm, zona sísmica, f'c y escalera.
+  Usa textos intermedios para que borrar un campo no lo convierta en cero; si
+  hay error conserva el último modelo válido y muestra la lista de correcciones.
+- **Plano 2D (`PlanoEstructural2D.tsx`):** SVG con ejes, paños, dirección de
+  viguetas, vigas, columnas a escala de sección, muros, cimentación (corrido o
+  zapatas), escalera, cotas por paño y cota general. Sello ORIENTATIVO.
+- **Volumen 3D (`ModeloIsometrico3D.tsx`):** SVG isométrico liviano, sin
+  Three.js, con cimiento, escalera, muros translúcidos, columnas, losas, vigas,
+  niveles y etiquetas. Altura exagerada 1.6× para lectura; no es escala real.
+- **Resumen (`ModeloResumen.tsx`):** área, carga de servicio y última, medidas
+  agrupadas, conteo y detalle de chequeos, reglas aplicadas, texto para
+  ingeniero con copiar/WhatsApp y botón para llevar luz/contexto a las
+  calculadoras. Si `requiereIngeniero`, el primer botón es copiar datos, no
+  comprar material.
+- **Respaldo:** `serializarRespaldo` incluye `casa`; los respaldos anteriores
+  sin `casa` siguen siendo válidos. `MiObra` exporta también `contexto` y
+  `casa`. `respaldo.test.ts` cubre round-trip, compatibilidad y modelo dañado.
+- **Pruebas:** 153 en total. Nuevas: 6 de `modeloVista` (parser, resumen,
+  conteo y texto), 3 de render SSR de plano/3D/resumen y 3 de respaldo con
+  `casa`. Se mantiene el invariante de las calculadoras reales.
+- **Decisiones F2:** 3D como vista del modelo (no fuente de verdad); SVG
+  determinista en vez de Three.js; el metrado automático queda para F3; todavía
+  no hay clic elemento → ficha ni wizard de entrada.
+
+Verificado: `npm test` (153/153), `npx tsc -b`, `npx oxlint src` (0), `npm run build` (OK).
+
+## Cambios 09/12/2026 — Reglas estructurales + motor de sistema (F0/F1)
+
+- **Matriz de reglas con fuente:** `src/engine/reglas/reglas-estructurales.json`
+  (versión `2026.12-f0`) declara `valor`, `unidad`, `fuente`, `norma` y `estado`
+  para cada constante. Ninguna está validada aún: todas en `por-validar`.
+  `reglas.ts` expone acceso tipado por familia (`CARGA`, `LOSA`, `VIGA`,
+  `COLUMNA`, `MURO`, `CIMIENTO`, `ESCALERA`, `ENVOLVENTE`, `SUELO`),
+  `validarReglas()` y `VERSION_REGLAS`. `REGLAS.md` es la matriz legible para
+  revisión de un ingeniero.
+- **Modelo único (`src/engine/modelo/`):** `tipos.ts` define `DatosCasa` y
+  `ModeloEstructural` (ejes, paños, columnas, vigas, muros, cimientos,
+  escalera, niveles). `geometria.ts` genera el modelo rectangular regular:
+  áreas tributarias por medias luces, viguetas en el lado corto y solo las
+  vigas perpendiculares reciben losa. `cargas.ts` separa muerta/viva (E.020)
+  y pesos propios.
+- **Motor F1:** `predimensionar.ts` calcula en orden topológico
+  losa → viga → columna/muro → cimiento. Unifica el peralte por línea de eje,
+  acumula reacciones por nivel, dimensiona columnas de confinamiento con E.070
+  o de pórticos con `Ag ≥ Pu/(0.25 f'c)`, y reparte la carga al cimiento
+  corrido o a la zapata. `verificar.ts` agrega chequeos de losa, viga, columna,
+  muro, cimiento, regularidad, densidad de muros (informativa) y balance de
+  losa (±1%).
+- **Valores clave:** losa 17/22/25/30 cm según luz de vigueta; viga confinada
+  `h = max(20, ceil(L/16/5)*5)`; viga de pórticos `h ≥ L/12` y mínimo 40;
+  columnas confinadas 13×25 / 13×30; cimiento corrido 0.50–0.90 m; zapata
+  0.90–2.50 m; `q_adm` referencial 0.80/1.20/2.00 kg/cm².
+- **Envolvente:** 3+ pisos, pórticos, suelo blando, planta muy alargada,
+  paños muy desiguales, luz > 5 m (confinada), losa > 7.5 m y muro H/e > 20
+  devuelven `requiereIngeniero: true` con motivos. La densidad de muros E.070
+  queda informativa hasta digitalizar su Tabla 2.
+- **Pruebas:** 141 en total; 32 nuevas en `reglas.test.ts`, `geometria.test.ts`,
+  `cargas.test.ts` y `predimensionar.test.ts`. Incluyen modelos golden
+  (8×8, 8×10, 5×5, 6×6), balance de losa, escalera, pórticos, suelo blando y
+  el invariante de que las medidas del modelo pasan las calculadoras reales
+  sin avisos `bad`.
+
+Verificado: `npm test` (141/141), `npx tsc -b`, `npx oxlint src` (0), `npm run build` (OK).
+
+## Cambios 09/12/2026 — Predimensionado compartido
+
+- **Contexto único (`src/engine/predimensionar.ts`):** `ContextoPredimension`
+  (pisos 1–2, sistema, luz, altura de piso, suelo/pa) + `CONTEXTO_PREDIMENSION_INICIAL`.
+  Vive en `obraStore` (`contexto`, `setContexto`, `limpiarContexto`), se guarda
+  con la obra y viaja en el respaldo JSON (opcional para respaldos viejos).
+- **Motor nuevo:** `predimensionarColumna`, `predimensionarViga`,
+  `predimensionarLosa`, `predimensionarMuro`, `predimensionarCimiento`,
+  `predimensionarEscalera`, `predimensionarZapata`, más `derivarCantidades(planta)`
+  (columnas/vigas/m² losa/ml muro/ml cimiento desde los ejes).
+  Columnas y zapata reutilizan `sugerir.ts`; no se duplican reglas.
+- **Reglas (orientativas, para casa de 1–2 pisos):**
+  viga solera de 13 cm con h ≥ L/16 (mín. 20); losa por tabla de luz de vigueta;
+  muro de soga KK18 con esbeltez ≤ 20; cimiento de 0.50–0.90 m (B = carga /
+  presión admisible, zanja 0.80, sobrecimiento 0.15); escalera con Blondel y
+  huella 25–28. Fuera de la envolvente (pórticos, luz > 5 m, suelo blando,
+  losa > 7.5 m, muro > 2.6 m, escalera > 3.5 m) devuelve
+  `requiereIngeniero: true` con el motivo.
+- **UI:** `PredimensionCard` (tarjeta compartida "Sugiéreme la medida" +
+  "Usar estas medidas") en Cimientos, Muros, Vigas, Losa y Escalera. Precarga el
+  formulario y no calcula ni guarda hasta que el usuario confirma. Columnas y
+  Zapata ahora inicializan luz/pisos/sistema/suelo desde el contexto y lo
+  escriben al aplicar; así el mismo dato alimenta todas las calculadoras.
+- **Pruebas:** 109. Nuevas 21 en `predimensionar.test.ts` (incluido el invariante
+  "si `requiereIngeniero === false`, correr la calculadora real no produce
+  ningún aviso `bad`") y 3 en `respaldo.test.ts` (round-trip, respaldo viejo y
+  contexto dañado).
+
+Verificado: `npm test` (109/109), `npx tsc -b`, `npx oxlint src` (0), `npm run build` (OK).
+
+## Cambios 09/12/2026 — Huella mínima 25 cm (escalera)
+
+- **UI (`CalcEscalera.tsx`):** el selector de huella pasa a 6 opciones:
+  Automática 27 · **25 cm (mín.)** · 26 · 27 · 28 · **Otra medida**. Al elegir
+  "Otra medida" aparece un campo numérico libre (`huellaOtra`, default 25) para
+  escribir cualquier valor; el visor 3D y el plano 2D se actualizan al instante.
+- **Motor (`calc.ts`):** la huella `auto` sigue siendo 27 cm. Se valida que sea un
+  número > 0 (si no, error legible) y se agregó el chequeo normativo:
+  `hu < 25` → aviso rojo (mínimo 0.25 m, RNE A.010 Art. 29 / A.020 Art. 15);
+  `hu > 35` → aviso de huella muy profunda. El paso 1 del desglose muestra
+  "Huella mínima normativa: 25 cm → cumple / NO cumple".
+- **Visor (`EscaleraViewer3D.tsx`):** la pestaña Referencia ahora dice huella 25–28 cm
+  y explica que nunca debe bajar de 25 cm.
+- **Landing:** `public/calculadora-de-escalera/index.html` suma la fila
+  "Huella (H) mín. 25 cm" y el FAQ de Blondel cita 25–28 cm.
+- **Pruebas:** 85. Nuevas: 25 cm → 15 huellas y 3.75 m; Blondel y 35.0° con 25 cm;
+  24 cm se marca como incumplimiento; huella 0 devuelve error; 30 cm alarga el
+  desarrollo y gasta más concreto que 25 cm.
+
+Verificado: `npm test` (85/85), `npx tsc -b`, `npx oxlint src` (0), `npm run build` (OK).
 
 ## Cambios 12/11/2026 — Escritorio + SEO
 

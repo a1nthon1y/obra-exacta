@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { Analytics } from '@vercel/analytics/react'
 import './index.css'
 import './desktop.css'
+import './modelo.css'
 import App from './App.tsx'
 
 createRoot(document.getElementById('root')!).render(
