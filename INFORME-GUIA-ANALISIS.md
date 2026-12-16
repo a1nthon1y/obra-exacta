@@ -21,9 +21,9 @@
 | Sistema | Pórticos de concreto armado con losas aligeradas unidireccionales |
 | Material | `f'c = 210 kg/cm²`; acero `fy = 4200 kg/cm²` |
 | Categoría | C (vivienda), `U = 1.0` |
-| Losa | Luz crítica 5.25 m; `h = L/25` y adopta **25 cm**; peso 350 kg/m² |
-| Vigas | Peralte crítico 0.4134 m → **0.45 m** en un eje y 0.4337 m → **0.50 m** en el otro; base mínima **0.25 m** |
-| Columnas | Centrales, excéntricas y esquineras; mínimo 1000 cm²; adopta **30 × 40 cm**; criterio “columna fuerte, viga débil” |
+| Losa | Luz crítica 5.25 m; `H = L/25` = 0.21 m y adopta **25 cm**; peso 350 kg/m² |
+| Vigas | Categoría C: `h = L/12` (A: L/10, B: L/11). Peralte crítico 0.4134 m → **0.45 m** en un eje y 0.4337 m → **0.50 m** en el otro; `b = 0.5·h` con base mínima **0.25 m** |
+| Columnas | Central: `A = P_serv/(0.45·f'c)`; excéntrica/esquinera: `A = P_serv/(0.35·f'c)`; `P_serv = P·A_trib·N`, con `P = 1000 kg/m²` (categoría C) y `f'c = 210 kg/cm²`. Mínimo 1000 cm²; adopta **30 × 40 cm**; criterio “columna fuerte, viga débil” |
 | Cargas | CM: losa 350 kg/m² + acabados 100 kg/m² + peso propio; CV: según uso |
 | Análisis | Franja de losa por Slope Deflection y pórtico por Cross; comparación con SAP2000 (error 0.15% en la losa) |
 | Metrado | Metrado de **cargas** en losa, vigas y columnas; no es metrado de materiales ni diseño de refuerzo |
