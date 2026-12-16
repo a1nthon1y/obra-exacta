@@ -1,6 +1,6 @@
 # Reglas del predimensionado estructural
 
-> **Estado: borrador (`2026.12-f0.3`).** Ninguna regla está validada todavía por un
+> **Estado: borrador (`2026.12-f0.4`).** Ninguna regla está validada todavía por un
 > ingeniero colegiado. La app debe mostrar el sello **ORIENTATIVO** y derivar a
 > un ingeniero cuando el modelo salga de la envolvente.
 >
@@ -49,7 +49,7 @@ la app no inventa una medida: genera un brief para el ingeniero.
 | Tabiques livianos | 100 kg/m² | Estimación de obra | por validar |
 | Tarrajeo + pintura de muro | 80 kg/m² | Estimación de obra | por validar |
 | Viva en vivienda | 200 kg/m² | **E.020, Tabla 1** | por validar |
-| Viva en escalera/corredor | 300 kg/m² | **E.020, Tabla 1** | por validar |
+| Viva en escalera/corredor (vivienda) | 200 kg/m² | **E.020, Tabla 1** | por validar |
 | Viva en azotea | 100 kg/m² | **E.020, Tabla 1** | por validar |
 | Combinación de gravedad | 1.4 D + 1.7 L | **E.060** | por validar |
 | Mayoración de zapata | 1.10 | Práctica (peso propio + relleno) | por validar |

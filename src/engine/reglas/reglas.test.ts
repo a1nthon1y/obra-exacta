@@ -27,7 +27,7 @@ describe('matriz de reglas estructurales', () => {
 
   it('usa las cargas vivas de E.020', () => {
     expect(CARGA.vivaVivienda).toBe(200);
-    expect(CARGA.vivaEscalera).toBe(300);
+    expect(CARGA.vivaEscalera).toBe(200);
     expect(CARGA.vivaAzotea).toBe(100);
   });
 

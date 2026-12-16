@@ -215,7 +215,7 @@ Separar en vez del actual "1.0 t/m² por piso":
 | Acabados + cielo raso | ~100 kg/m² |
 | Tabiques | ~100 kg/m² |
 | Viva vivienda | 200 kg/m² |
-| Viva escalera/corredor | 300 kg/m² |
+| Viva escalera/corredor (vivienda) | 200 kg/m² |
 | Viva azotea | 100 kg/m² |
 
 Combinación de gravedad para predimensionar: `1.4 D + 1.7 L`.

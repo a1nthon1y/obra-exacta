@@ -109,6 +109,10 @@ cimientos y carga total.
 3. **Error de ocupación.** Toma cargas vivas de “salas de archivo y cuarto de
    proyección” para una vivienda; eso sobreestima la carga viva y no es
    aplicable.
+   **Inconsistencia en columnas:** el texto da `0.45 f'c` para columnas
+   centrales, pero el cálculo a mano de las columnas “céntricas” E2 y D2 usa
+   `0.35`; no cambia el resultado final porque en ambos casos gobierna el
+   mínimo de 1000 cm² (se adopta 30 × 40 cm).
 4. **No hace análisis sísmico.** No muestra peso sísmico, cortante basal,
    distribución por altura, derivas, torsión ni combinaciones de sismo.
 5. **No verifica deflexiones** de losa y vigas; solo predimensiona y redondea.

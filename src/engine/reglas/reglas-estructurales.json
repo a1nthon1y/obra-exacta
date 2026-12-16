@@ -1,5 +1,5 @@
 {
-  "version": "2026.12-f0.3",
+  "version": "2026.12-f0.4",
   "estado": "borrador",
   "descripcion": "Matriz de reglas del predimensionado estructural. Cada regla declara su fuente y su estado. Ninguna regla esta validada por ingeniero todavia: la app debe mostrar el sello ORIENTATIVO.",
   "reglas": {
@@ -59,10 +59,10 @@
       "estado": "por-validar"
     },
     "carga.vivaEscalera": {
-      "valor": 300,
+      "valor": 200,
       "unidad": "kg/m2",
       "fuente": "Sobrecarga de uso para corredores y escaleras de vivienda",
-      "norma": "RNE E.020, Tabla 1",
+      "norma": "RNE E.020, Tabla 1 (Viviendas: corredores y escaleras)",
       "estado": "por-validar"
     },
     "carga.vivaAzotea": {
