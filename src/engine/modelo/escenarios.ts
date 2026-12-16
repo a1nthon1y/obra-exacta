@@ -110,7 +110,7 @@ export function escenariosDisponibles(datos: DatosCasa): Escenario[] {
       id: 'porticos',
       etiqueta: 'Cambiar a pórticos',
       detalle: 'Sin muros portantes de albañilería; el motor deriva el diseño a un ingeniero.',
-      cambios: { sistema: 'porticos' },
+      cambios: { sistema: 'porticos', muros: undefined },
     });
   }
 
@@ -129,7 +129,7 @@ export function escenariosDisponibles(datos: DatosCasa): Escenario[] {
       id: 'menos-panos-x',
       etiqueta: 'Un paño menos en X',
       detalle: 'Menos columnas y vigas, pero luces más grandes en la dirección X.',
-      cambios: { nPanosX: datos.nPanosX - 1, ejesX: undefined },
+      cambios: { nPanosX: datos.nPanosX - 1, ejesX: undefined, muros: undefined },
     });
   }
 
@@ -146,11 +146,26 @@ export function escenariosDisponibles(datos: DatosCasa): Escenario[] {
   return escenarios;
 }
 
+/** Copia explícita de la configuración de muros para no compartir referencias. */
+function clonarMuros(muros: DatosCasa['muros']): DatosCasa['muros'] {
+  if (muros === undefined) return undefined;
+  return {
+    ...(muros.omitidos !== undefined ? { omitidos: [...muros.omitidos] } : {}),
+    ...(muros.vanos !== undefined ? { vanos: { ...muros.vanos } } : {}),
+  };
+}
+
 export function ejecutarEscenario(
   datos: DatosCasa,
   cambios: Partial<DatosCasa>,
 ): ResultadoEscenario {
   const datosEscenario: DatosCasa = { ...datos, ...cambios };
+  const cambiaMuros = Object.prototype.hasOwnProperty.call(cambios, 'muros');
+  if (cambiaMuros) {
+    datosEscenario.muros = clonarMuros(cambios.muros);
+  } else {
+    datosEscenario.muros = clonarMuros(datos.muros);
+  }
   try {
     const modelo = crearModelo(datosEscenario);
     const resultado = predimensionarModelo(modelo);

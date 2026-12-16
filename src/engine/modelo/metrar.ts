@@ -33,10 +33,10 @@ import type { ModeloEstructural, ResultadoModelo } from './tipos';
 /** Lo que el metrado no puede deducir del modelo y debe declarar. */
 export const SUPUESTOS_METRADO = [
   'Cimentación corrida: zanja de 0.80 m, cimiento ciclópeo de 0.50 m, sobrecimiento visible de 0.30 m y espesor de 0.13 m. La profundidad y el ancho reales los define el estudio de suelos (RNE E.050).',
-  'Muros: King Kong 18 huecos en soga, mortero 1:5 y 10% de vanos asumidos. Si tu fachada tiene más ventanas, baja el ladrillo; si tiene menos, sube.',
+  `Muros: King Kong 18 huecos en soga, mortero 1:5. Los vanos declarados en el modelo descuentan albañilería con una altura asumida de ${MURO.altoVanoAsumido} m; los dinteles no se diseñan ni se metran.`,
   'Losas: viguetas en la dirección corta del paño, ladrillo de techo y malla de temperatura. El espesor sale del modelo.',
   'Vigas y columnas: acero con armado típico (3 Ø 1/2" inferior en vigas y el armado de la columna del modelo). El plano estructural manda.',
-  'La escalera se mide una vez por tramo entre pisos; no se suma al balance global de cargas.',
+  'La escalera se mide una vez por tramo entre pisos y su peso incremental ya se incluye en el balance global de cargas del modelo; no se suma dos veces en losas.',
   'No incluye acabados, instalaciones sanitarias o eléctricas, movimiento de tierras adicional ni muros de cerco.',
 ] as const;
 
@@ -123,6 +123,7 @@ export function metrarModelo(
         rec: 4,
         fc: datos.fc,
         sis: datos.sistema,
+        tipoViga: viga.tipo,
         espesorLosa,
       }),
       errores,
@@ -169,13 +170,14 @@ export function metrarModelo(
   // 4. Muros: la misma planta se repite en todos los niveles.
   const resultadosMuro: ResultadoCalculo[] = [];
   for (const muro of resultado.muros) {
-    const area = muro.longitud * muro.altura;
+    const vano = muro.vano ?? 0;
+    const aberturas = vano * Math.min(muro.altura, MURO.altoVanoAsumido);
     const r = ejecutar(
       `Muro ${muro.muroId}`,
       calcMuros({
         largo: muro.longitud,
         alto: muro.altura,
-        aberturas: area * 0.10,
+        aberturas,
         aparejo: 'soga',
         ladrillo: 'kk18',
         lb: 24,

@@ -134,6 +134,23 @@ function esDatosCasa(v: unknown): v is DatosCasa {
     if (!Array.isArray(ejes) || !ejes.every(esNumero)) return false;
   }
 
+  if (v.azoteaTransitable !== undefined && typeof v.azoteaTransitable !== 'boolean') return false;
+  if (v.muros !== undefined) {
+    if (!esObjeto(v.muros)) return false;
+    if (
+      v.muros.omitidos !== undefined
+      && (!Array.isArray(v.muros.omitidos) || !v.muros.omitidos.every(esTexto))
+    ) {
+      return false;
+    }
+    if (v.muros.vanos !== undefined) {
+      if (!esObjeto(v.muros.vanos)) return false;
+      if (!Object.values(v.muros.vanos).every(valor => esNumero(valor) && valor >= 0)) {
+        return false;
+      }
+    }
+  }
+
   // El validador del motor es la última barrera: evita que un respaldo
   // manipulado genere un modelo con paños fuera de la envolvente.
   return validarDatosCasa(v as unknown as DatosCasa).length === 0;

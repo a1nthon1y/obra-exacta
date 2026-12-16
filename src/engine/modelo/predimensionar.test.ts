@@ -49,7 +49,7 @@ describe('predimensionado del sistema completo', () => {
     expect(resultado.requiereIngeniero).toBe(false);
     expect(rojos(resultado)).toEqual([]);
     expect(resultado.losas.every(l => l.espesor === 17)).toBe(true);
-    expect(resultado.vigas.every(v => v.b === 13 && v.h === 25)).toBe(true);
+    expect(resultado.vigas.every(v => v.tipo === 'solera' && v.b === 13 && v.h === 20)).toBe(true);
     expect(resultado.columnas.every(c => c.b === 13 && c.h === 25)).toBe(true);
     expect(resultado.cimientos.every(c => c.ancho >= 0.5)).toBe(true);
     expect(resultado.iteraciones).toBe(1);
@@ -88,25 +88,26 @@ describe('predimensionado del sistema completo', () => {
     expect(densidad?.detalle).toMatch(/No cumple/i);
   });
 
-  it('con paños de 4×5 sube el peralte de las vigas que cargan la losa', () => {
+  it('con paños de 4×5 las soleras no usan L/16 y la columna sube por la luz de 5 m', () => {
     const { resultado } = correr(); // 8×10, paños 4×5
 
     const vigasY = resultado.vigas.filter(v => v.dir === 'y');
     const vigasX = resultado.vigas.filter(v => v.dir === 'x');
 
-    // Las viguetas corren en X (lado corto): las vigas en Y son las que cargan.
-    expect(vigasY.every(v => v.h === 35)).toBe(true);
-    expect(vigasX.every(v => v.h === 25)).toBe(true);
+    // Con muro activo en todos los tramos, las vigas son soleras E.070:
+    // se rigen por el espesor de losa (17 cm → 20 cm), no por L/16.
+    expect(vigasY.every(v => v.tipo === 'solera' && v.b === 13 && v.h === 20)).toBe(true);
+    expect(vigasX.every(v => v.tipo === 'solera' && v.b === 13 && v.h === 20)).toBe(true);
     expect(resultado.columnas.every(c => c.b === 13 && c.h === 30)).toBe(true);
     expect(resultado.requiereIngeniero).toBe(false);
     expect(rojos(resultado)).toEqual([]);
   });
 
-  it('un paño de 5×5 usa losa de 22 cm y vigas de 13×35', () => {
+  it('un paño de 5×5 usa losa de 22 cm y soleras de 13×25', () => {
     const { resultado } = correr({ largo: 5, ancho: 5, nPanosX: 1, nPanosY: 1 });
 
     expect(resultado.losas[0].espesor).toBe(22);
-    expect(resultado.vigas.every(v => v.h === 35)).toBe(true);
+    expect(resultado.vigas.every(v => v.tipo === 'solera' && v.b === 13 && v.h === 25)).toBe(true);
     expect(resultado.columnas.every(c => c.h === 30)).toBe(true);
     expect(resultado.requiereIngeniero).toBe(false);
   });
@@ -131,7 +132,7 @@ describe('predimensionado del sistema completo', () => {
     const { resultado } = correr({ largo: 6, ancho: 6, nPanosX: 1, nPanosY: 1 });
 
     expect(resultado.losas[0].espesor).toBe(25);
-    expect(resultado.vigas.every(v => v.h === 40)).toBe(true);
+    expect(resultado.vigas.every(v => v.tipo === 'solera' && v.b === 13 && v.h === 25)).toBe(true);
     expect(resultado.requiereIngeniero).toBe(true);
     expect(
       rojos(resultado).some(c => c.id.startsWith('viga-') && /luz/i.test(c.detalle)),
@@ -213,7 +214,7 @@ describe('predimensionado del sistema completo', () => {
   it('las medidas del modelo pasan las calculadoras reales sin avisos rojos', () => {
     const { resultado } = correr();
 
-    const viga = resultado.vigas.find(v => v.dir === 'y' && v.h === 35)!;
+    const viga = resultado.vigas.find(v => v.dir === 'y')!;
     calculoSinRojos('vigas', {
       b: viga.b,
       h: viga.h,
@@ -227,6 +228,7 @@ describe('predimensionado del sistema completo', () => {
       rec: 4,
       fc: 210,
       sis: 'confinada',
+      tipoViga: viga.tipo,
       espesorLosa: 17,
     });
 

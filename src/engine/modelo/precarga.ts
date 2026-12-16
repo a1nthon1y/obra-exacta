@@ -4,7 +4,7 @@
  * mantiene en memoria y no se guarda en localStorage.
  */
 
-import { regla } from '../reglas/reglas';
+import { MURO, regla } from '../reglas/reglas';
 import type { DatosCasa, ModeloEstructural, ResultadoModelo } from './tipos';
 
 type Fc = DatosCasa['fc'];
@@ -40,6 +40,8 @@ export type PrecargaCalculadora =
         luz: number;
         cant: number;
         sis: Sistema;
+        tipoViga?: 'solera' | 'viga';
+        espesorLosa?: number;
         fc: Fc;
         rec: number;
       };
@@ -67,6 +69,7 @@ export type PrecargaCalculadora =
       valores: {
         largo: number;
         alto: number;
+        aberturas?: number;
         uso: 'portante' | 'tabique';
         aparejo: 'soga' | 'cabeza' | 'canto';
         ladrillo: 'kk18' | 'pand';
@@ -149,16 +152,22 @@ export function precargaElemento(
   if (tipo === 'viga') {
     const pred = resultado.vigas.find(v => v.vigaId === id);
     if (!pred) return null;
+    const esSolera = pred.tipo === 'solera';
+    // Mismo espesor de losa de referencia que usa el metrado del modelo para
+    // que el concreto y el encofrado coincidan en el flujo modelo → calculadora.
+    const espesorLosa = Math.max(0, ...resultado.losas.map(l => l.espesor));
     return {
       etapa: 'vigas',
       elementoId: pred.vigaId,
-      etiqueta: `Viga ${pred.vigaId} · ${pred.b} × ${pred.h} cm · luz ${num(pred.luz)} m`,
+      etiqueta: `${esSolera ? 'Solera' : 'Viga'} ${pred.vigaId} · ${pred.b} × ${pred.h} cm · luz ${num(pred.luz)} m`,
       valores: {
         b: pred.b,
         h: pred.h,
         luz: pred.luz,
         cant: 1,
         sis: datos.sistema,
+        tipoViga: pred.tipo,
+        espesorLosa,
         fc: datos.fc,
         rec: regla<number>('viga.recubrimiento'),
       },
@@ -189,13 +198,17 @@ export function precargaElemento(
   if (tipo === 'muro') {
     const pred = resultado.muros.find(m => m.muroId === id);
     if (!pred) return null;
+    const vano = pred.vano ?? 0;
+    const aberturas = vano * Math.min(pred.altura, MURO.altoVanoAsumido);
+    const detalleVano = vano > 0 ? ` · vano ${num(vano)} m` : '';
     return {
       etapa: 'muros',
       elementoId: pred.muroId,
-      etiqueta: `Muro ${pred.muroId} · ${num(pred.longitud)} × ${num(pred.altura)} m · ${Math.round(pred.espesor * 100)} cm`,
+      etiqueta: `Muro ${pred.muroId} · ${num(pred.longitud)} × ${num(pred.altura)} m · ${Math.round(pred.espesor * 100)} cm${detalleVano}`,
       valores: {
         largo: pred.longitud,
         alto: pred.altura,
+        aberturas,
         uso: datos.sistema === 'confinada' ? 'portante' : 'tabique',
         aparejo: 'soga',
         ladrillo: 'kk18',

@@ -19,6 +19,7 @@ import {
   VIGA,
 } from '../reglas/reglas';
 import {
+  cargaEscaleraIncremental,
   cargaLosa,
   pesoMuro,
   pesoViga,
@@ -48,6 +49,7 @@ import type {
 interface SeccionViga {
   b: number;
   h: number;
+  tipo: 'solera' | 'viga';
   regla: string;
 }
 
@@ -84,12 +86,23 @@ export function predimensionarModelo(modelo: ModeloEstructural): ResultadoModelo
   });
 
   const espesorPorPano = new Map(losas.map(l => [l.panoId, l.espesor]));
+  const azoteaTransitable = datos.azoteaTransitable === true;
 
-  // 2. Viga: la sección depende de la luz. Se unifica por línea de eje para
-  //    que no queden vigas de distinto peralte en la misma línea.
+  // La escalera se predimensiona antes de las cargas porque su incremento de
+  // peso y sobrecarga entra en las vigas del primer paño y en el balance global.
+  const escalera = dimensionarEscalera(modelo);
+
+  // 2. Viga: en confinada las soleras sobre muro se rigen por E.070 Art. 20.4;
+  //    los tramos sin muro se predimensionan como vigas flexurales L/12. Se
+  //    unifica por línea de eje para que no queden peraltes distintos.
   const seccionPorViga = new Map<string, SeccionViga>();
+  const murosActivos = new Set(elementos.muros.map(m => m.vigaId));
   for (const viga of elementos.vigas) {
-    seccionPorViga.set(viga.id, dimensionarViga(datos, viga));
+    const espesorAdyacente = espesorLosaAdyacente(viga, espesorPorPano);
+    seccionPorViga.set(
+      viga.id,
+      dimensionarViga(datos, viga, espesorAdyacente, murosActivos.has(viga.id)),
+    );
   }
   unificarSeccionesVigas(elementos.vigas, seccionPorViga);
 
@@ -101,6 +114,12 @@ export function predimensionarModelo(modelo: ModeloEstructural): ResultadoModelo
     reacciones.set(columna.id, { muerta: 0, viva: 0 });
   }
 
+  const tramosPorLinea = new Map<string, number>();
+  for (const viga of elementos.vigas) {
+    const clave = `${viga.dir}-${viga.ejeFijo}`;
+    tramosPorLinea.set(clave, (tramosPorLinea.get(clave) ?? 0) + 1);
+  }
+
   const resumenNiveles: ResumenNivel[] = [];
 
   for (const nivel of niveles) {
@@ -110,10 +129,36 @@ export function predimensionarModelo(modelo: ModeloEstructural): ResultadoModelo
 
     for (const pano of planta.panos) {
       const espesor = espesorPorPano.get(pano.id) ?? LOSA.espesorMaximo;
-      const q = cargaLosa(espesor, nivel.tipo);
+      const q = cargaLosa(espesor, nivel.tipo, azoteaTransitable);
       cargasPano.set(pano.id, q);
       losaMuertaNivel += pano.anchoX * pano.anchoY * q.muerta;
       losaVivaNivel += pano.anchoX * pano.anchoY * q.viva;
+    }
+
+    let escaleraMuertaNivel = 0;
+    let escaleraVivaNivel = 0;
+    let escaleraLinealMuerta = 0;
+    let escaleraLinealViva = 0;
+    let vigasEscalera = new Set<string>();
+    if (escalera) {
+      const panoEscalera = planta.panos.find(p => p.id === escalera.panoId);
+      if (panoEscalera) {
+        const espesorEscalera = espesorPorPano.get(panoEscalera.id) ?? LOSA.espesorMaximo;
+        const incremento = cargaEscaleraIncremental(
+          espesorEscalera,
+          nivel.tipo,
+          escalera,
+          azoteaTransitable,
+        );
+        escaleraMuertaNivel = incremento.totalMuerta;
+        escaleraVivaNivel = incremento.totalViva;
+        const perimetro = 2 * (panoEscalera.anchoX + panoEscalera.anchoY);
+        if (perimetro > 1e-9) {
+          escaleraLinealMuerta = incremento.totalMuerta / perimetro;
+          escaleraLinealViva = incremento.totalViva / perimetro;
+        }
+        vigasEscalera = vigasBordePano(panoEscalera);
+      }
     }
 
     resumenNiveles.push({
@@ -123,6 +168,8 @@ export function predimensionarModelo(modelo: ModeloEstructural): ResultadoModelo
       losaMuerta: losaMuertaNivel,
       losaViva: losaVivaNivel,
       losaServicio: losaMuertaNivel + losaVivaNivel,
+      escaleraMuerta: escaleraMuertaNivel,
+      escaleraViva: escaleraVivaNivel,
     });
 
     for (const viga of elementos.vigas) {
@@ -139,9 +186,12 @@ export function predimensionarModelo(modelo: ModeloEstructural): ResultadoModelo
       const muro = datos.sistema === 'porticos' && nivel.tipo === 'piso' && esPerimetro
         ? pesoMuro(MURO.espesorSoga, alturaMuro)
         : 0;
+      const enEscalera = vigasEscalera.has(viga.id);
+      const escaleraMuerta = enEscalera ? escaleraLinealMuerta : 0;
+      const escaleraViva = enEscalera ? escaleraLinealViva : 0;
 
-      const muerta = losa.muerta + pesoPropio + muro;
-      const viva = losa.viva;
+      const muerta = losa.muerta + pesoPropio + muro + escaleraMuerta;
+      const viva = losa.viva + escaleraViva;
       const servicio = muerta + viva;
       const ultima = CARGA.mayoracionMuerta * muerta + CARGA.mayoracionViva * viva;
 
@@ -153,6 +203,8 @@ export function predimensionarModelo(modelo: ModeloEstructural): ResultadoModelo
         losaViva: losa.viva,
         pesoPropio,
         muro,
+        escaleraMuerta,
+        escaleraViva,
         muerta,
         viva,
         servicio,
@@ -163,13 +215,18 @@ export function predimensionarModelo(modelo: ModeloEstructural): ResultadoModelo
       lista.push(carga);
       cargasPorViga.set(viga.id, lista);
 
-      const reaccionMuerta = (muerta * viga.luz) / 2;
-      const reaccionViva = (viva * viga.luz) / 2;
-      for (const columnaId of columnasDeViga(viga)) {
-        const reaccion = reacciones.get(columnaId);
-        if (!reaccion) continue;
-        reaccion.muerta += reaccionMuerta;
-        reaccion.viva += reaccionViva;
+      const tramosLinea = tramosPorLinea.get(`${viga.dir}-${viga.ejeFijo}`) ?? 1;
+      const [coefInicio, coefFin] = coeficientesReaccion(viga, tramosLinea);
+      const [columnaInicio, columnaFin] = columnasDeViga(viga);
+      const reaccionInicio = reacciones.get(columnaInicio);
+      if (reaccionInicio) {
+        reaccionInicio.muerta += muerta * viga.luz * coefInicio;
+        reaccionInicio.viva += viva * viga.luz * coefInicio;
+      }
+      const reaccionFin = reacciones.get(columnaFin);
+      if (reaccionFin) {
+        reaccionFin.muerta += muerta * viga.luz * coefFin;
+        reaccionFin.viva += viva * viga.luz * coefFin;
       }
     }
   }
@@ -191,6 +248,7 @@ export function predimensionarModelo(modelo: ModeloEstructural): ResultadoModelo
       bTributaria: viga.bTributaria,
       cargas,
       cargaGobierno: gobierno,
+      tipo: seccion.tipo,
       regla: seccion.regla,
     };
   });
@@ -202,10 +260,7 @@ export function predimensionarModelo(modelo: ModeloEstructural): ResultadoModelo
   // 5. Cimentación.
   const cimientos = dimensionarCimientos(modelo, muros, columnas, pa);
 
-  // 6. Escalera.
-  const escalera = dimensionarEscalera(modelo);
-
-  // 7. Resumen y chequeos.
+  // 6. Resumen y chequeos.
   const cargas = resumenCargas(modelo, resumenNiveles, vigas, muros, columnas);
   const chequeos = verificarModelo(modelo, {
     losas,
@@ -241,17 +296,36 @@ export function predimensionarModelo(modelo: ModeloEstructural): ResultadoModelo
 
 // ─── Vigas ───────────────────────────────────────────────────────────────────
 
-function dimensionarViga(datos: DatosCasa, viga: VigaGeometria): SeccionViga {
+function dimensionarViga(
+  datos: DatosCasa,
+  viga: VigaGeometria,
+  espesorLosaAdyacenteCm: number,
+  tieneMuroActivo: boolean,
+): SeccionViga {
   if (datos.sistema === 'confinada') {
     const b = VIGA.bConfinada;
+    if (tieneMuroActivo) {
+      const h = Math.max(
+        VIGA.hMinimaConfinada,
+        redondearArriba(espesorLosaAdyacenteCm, VIGA.redondeo),
+      );
+      return {
+        b,
+        h,
+        tipo: 'solera',
+        regla: `Solera de confinamiento sobre muro: b = ${b} cm; h = ${h} cm ≥ espesor de losa adyacente (${espesorLosaAdyacenteCm.toFixed(1)} cm) y mínimo ${VIGA.hMinimaConfinada} cm (RNE E.070 Art. 20.4). No se aplica L/${VIGA.divisorDeflexionConfinada} a soleras.`,
+      };
+    }
+    const requerido = (viga.luz * 100) / VIGA.divisorDeflexionConfinada;
     const h = Math.max(
       VIGA.hMinimaConfinada,
-      redondearArriba((viga.luz * 100) / VIGA.divisorDeflexionConfinada, VIGA.redondeo),
+      redondearArriba(requerido, VIGA.redondeo),
     );
     return {
       b,
       h,
-      regla: `Solera de confinamiento: b = ${b} cm; h = ${h} cm ≥ L/${VIGA.divisorDeflexionConfinada} (${((viga.luz * 100) / VIGA.divisorDeflexionConfinada).toFixed(1)} cm) y mínimo ${VIGA.hMinimaConfinada} cm (RNE E.070/E.060).`,
+      tipo: 'viga',
+      regla: `Tramo sin muro en albañilería confinada: se predimensiona como viga flexural con b = ${b} cm; h = ${h} cm ≥ L/${VIGA.divisorDeflexionConfinada} (${requerido.toFixed(1)} cm) y mínimo ${VIGA.hMinimaConfinada} cm. Revisión de ingeniero requerida (RNE E.060).`,
     };
   }
 
@@ -263,27 +337,90 @@ function dimensionarViga(datos: DatosCasa, viga: VigaGeometria): SeccionViga {
   return {
     b,
     h,
+    tipo: 'viga',
     regla: `Viga de pórtico: b = ${b} cm; h = ${h} cm ≥ L/${VIGA.divisorDeflexionPorticos} y mínimo ${VIGA.hMinimaPorticos} cm. La sección final requiere análisis estructural (RNE E.060).`,
   };
+}
+
+function espesorLosaAdyacente(
+  viga: VigaGeometria,
+  espesorPorPano: Map<string, number>,
+): number {
+  // Los paños se indexan 1-based como P-<ix+1>-<iy+1>. Para una viga en X,
+  // los paños que apoyan en ella comparten su tramo en X (desde) y están a
+  // ambos lados de la línea Y (ejeFijo); en Y es simétrico.
+  const candidatos: string[] = [];
+  if (viga.dir === 'x') {
+    candidatos.push(`P-${viga.desde + 1}-${viga.ejeFijo}`);
+    candidatos.push(`P-${viga.desde + 1}-${viga.ejeFijo + 1}`);
+  } else {
+    candidatos.push(`P-${viga.ejeFijo}-${viga.desde + 1}`);
+    candidatos.push(`P-${viga.ejeFijo + 1}-${viga.desde + 1}`);
+  }
+  let max = 0;
+  for (const id of candidatos) {
+    const espesor = espesorPorPano.get(id);
+    if (typeof espesor === 'number' && espesor > max) max = espesor;
+  }
+  return max > 0 ? max : LOSA.espesorMinimo;
 }
 
 function unificarSeccionesVigas(
   vigas: VigaGeometria[],
   secciones: Map<string, SeccionViga>,
 ): void {
-  const grupos = new Map<string, SeccionViga>();
+  const grupos = new Map<string, { b: number; h: number }>();
 
   for (const viga of vigas) {
     const seccion = secciones.get(viga.id)!;
     const clave = `${viga.dir}-${viga.ejeFijo}`;
     const actual = grupos.get(clave);
-    if (!actual || seccion.h > actual.h) grupos.set(clave, seccion);
+    if (!actual) {
+      grupos.set(clave, { b: seccion.b, h: seccion.h });
+    } else {
+      actual.b = Math.max(actual.b, seccion.b);
+      actual.h = Math.max(actual.h, seccion.h);
+    }
   }
 
   for (const viga of vigas) {
+    const base = secciones.get(viga.id)!;
     const grupo = grupos.get(`${viga.dir}-${viga.ejeFijo}`)!;
-    secciones.set(viga.id, grupo);
+    if (grupo.b > base.b || grupo.h > base.h) {
+      secciones.set(viga.id, {
+        b: grupo.b,
+        h: grupo.h,
+        tipo: base.tipo,
+        regla: `${base.regla} Se unifica por línea de eje a ${grupo.b}×${grupo.h} cm para mantener continuidad.`,
+      });
+    }
   }
+}
+
+function coeficientesReaccion(viga: VigaGeometria, tramos: number): [number, number] {
+  if (tramos <= 1) return [0.5, 0.5];
+  const inicioExterior = viga.desde === 0;
+  const finExterior = viga.hasta === tramos;
+  if (tramos === 2) {
+    return [
+      inicioExterior ? VIGA.reaccionExterior2Tramos : VIGA.reaccionInterior2Tramos,
+      finExterior ? VIGA.reaccionExterior2Tramos : VIGA.reaccionInterior2Tramos,
+    ];
+  }
+  if (!inicioExterior && !finExterior) return [0.5, 0.5];
+  return [
+    inicioExterior ? VIGA.reaccionExterior3MasTramos : VIGA.reaccionInterior3MasTramos,
+    finExterior ? VIGA.reaccionExterior3MasTramos : VIGA.reaccionInterior3MasTramos,
+  ];
+}
+
+function vigasBordePano(pano: PanoEstructural): Set<string> {
+  return new Set([
+    `VX-${pano.ix + 1}-${pano.iy + 1}`,
+    `VX-${pano.ix + 1}-${pano.iy + 2}`,
+    `VY-${pano.ix + 1}-${pano.iy + 1}`,
+    `VY-${pano.ix + 2}-${pano.iy + 1}`,
+  ]);
 }
 
 /**
@@ -497,12 +634,13 @@ function dimensionarMuros(
     const esbeltez = altura / muro.espesor;
     const cargasViga = cargasPorViga.get(muro.vigaId) ?? [];
 
+    const proporcionNeta = muro.longitud > 1e-9 ? muro.longitudNeta / muro.longitud : 0;
     let cargaKg = 0;
     for (const nivel of niveles) {
       const carga = cargasViga.find(c => c.nivelId === nivel.id);
       if (!carga) continue;
-      cargaKg += carga.losaMuerta + carga.losaViva + carga.pesoPropio
-        + pesoMuro(muro.espesor, altura);
+      cargaKg += carga.muerta + carga.viva
+        + pesoMuro(muro.espesor, altura) * proporcionNeta;
     }
 
     return {
@@ -510,11 +648,13 @@ function dimensionarMuros(
       vigaId: muro.vigaId,
       dir: muro.dir,
       longitud: muro.longitud,
+      vano: muro.vano,
+      longitudNeta: muro.longitudNeta,
       espesor: muro.espesor,
       altura,
       esbeltez,
       cargaServicio: cargaKg / 1000,
-      regla: `Muro de soga de ${(muro.espesor * 100).toFixed(0)} cm; H/e = ${altura.toFixed(2)}/${muro.espesor.toFixed(2)} = ${esbeltez.toFixed(1)}; límite ${MURO.esbeltezMaxima} (RNE E.070). La carga al cimiento suma losa, solera y muro de todos los niveles.`,
+      regla: `Muro de soga de ${(muro.espesor * 100).toFixed(0)} cm; tramo ${muro.longitud.toFixed(2)} m con vano ${muro.vano.toFixed(2)} m y longitud neta ${muro.longitudNeta.toFixed(2)} m; H/e = ${altura.toFixed(2)}/${muro.espesor.toFixed(2)} = ${esbeltez.toFixed(1)}; límite ${MURO.esbeltezMaxima} (RNE E.070). La carga al cimiento suma losa, escalera, solera y muro neto de todos los niveles.`,
     };
   });
 }
@@ -620,13 +760,15 @@ function resumenCargas(
 
   const cargaLosaMuerta = niveles.reduce((s, n) => s + n.losaMuerta, 0);
   const cargaLosaViva = niveles.reduce((s, n) => s + n.losaViva, 0);
+  const cargaEscaleraMuerta = niveles.reduce((s, n) => s + n.escaleraMuerta, 0);
+  const cargaEscaleraViva = niveles.reduce((s, n) => s + n.escaleraViva, 0);
 
   const cargaVigas = vigas.reduce(
     (s, v) => s + v.cargas.reduce((si, c) => si + c.pesoPropio * v.luz, 0),
     0,
   );
   const cargaMuros = muros.reduce(
-    (s, m) => s + pesoMuro(m.espesor, m.altura) * m.longitud * modelo.niveles.length,
+    (s, m) => s + pesoMuro(m.espesor, m.altura) * m.longitudNeta * modelo.niveles.length,
     0,
   );
   const cargaColumnas = columnas.reduce(
@@ -634,9 +776,11 @@ function resumenCargas(
     0,
   );
 
-  const cargaServicioTotal = cargaLosaMuerta + cargaLosaViva + cargaVigas + cargaMuros + cargaColumnas;
-  const cargaUltimaTotal = CARGA.mayoracionMuerta * (cargaLosaMuerta + cargaVigas + cargaMuros + cargaColumnas)
-    + CARGA.mayoracionViva * cargaLosaViva;
+  const cargaMuertaTotal = cargaLosaMuerta + cargaVigas + cargaMuros + cargaColumnas + cargaEscaleraMuerta;
+  const cargaVivaTotal = cargaLosaViva + cargaEscaleraViva;
+  const cargaServicioTotal = cargaMuertaTotal + cargaVivaTotal;
+  const cargaUltimaTotal = CARGA.mayoracionMuerta * cargaMuertaTotal
+    + CARGA.mayoracionViva * cargaVivaTotal;
 
   const densidad = calcularDensidadMuros(datos, planta.area, muros);
 
@@ -649,10 +793,13 @@ function resumenCargas(
     cargaVigas,
     cargaMuros,
     cargaColumnas,
+    cargaEscaleraMuerta,
+    cargaEscaleraViva,
     cargaServicioTotal,
     cargaUltimaTotal,
     densidadMurosX: densidad.xPct,
     densidadMurosY: densidad.yPct,
     densidadMurosMinimaPct: densidad.minimaPct,
+    densidadMurosPerfil: densidad.perfil,
   };
 }

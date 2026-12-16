@@ -63,7 +63,149 @@ export function validarDatosCasa(d: DatosCasa): string[] {
   validarEjes(d.ejesX, d.nPanosX, d.largo, 'X', errores);
   validarEjes(d.ejesY, d.nPanosY, d.ancho, 'Y', errores);
 
+  const baseOk = errores.length === 0;
+  const configOk = validarConfigMuros(d, errores);
+
+  if (baseOk && configOk && d.muros !== undefined) {
+    try {
+      const ejesX = construirEjes(d.largo, d.nPanosX, 'x', d.ejesX);
+      const ejesY = construirEjes(d.ancho, d.nPanosY, 'y', d.ejesY);
+      const panos = construirPanos(ejesX, ejesY, d.nPanosX, d.nPanosY);
+      const vigas = construirVigas(ejesX, ejesY, panos, d);
+      const candidatos = new Map(
+        vigas
+          .filter(viga => esCandidatoMuro(viga, d))
+          .map(viga => [viga.id, viga]),
+      );
+
+      for (const id of d.muros.omitidos ?? []) {
+        if (!candidatos.has(id)) {
+          errores.push(`El muro omitido "${id}" no corresponde a un tramo de muro válido.`);
+        }
+      }
+      for (const [id, vano] of Object.entries(d.muros.vanos ?? {})) {
+        const viga = candidatos.get(id);
+        if (!viga) {
+          errores.push(`El vano "${id}" no corresponde a un tramo de muro válido.`);
+          continue;
+        }
+        if (vano > viga.luz + TOL) {
+          errores.push(
+            `El vano de ${vano.toFixed(2)} m en "${id}" supera la longitud del tramo (${viga.luz.toFixed(2)} m).`,
+          );
+        }
+      }
+    } catch {
+      // Si una dimensión base no permite construir la geometría, los errores
+      // base ya explican el problema y no agregamos ruido aquí.
+    }
+  }
+
   return errores;
+}
+
+function validarConfigMuros(d: DatosCasa, errores: string[]): boolean {
+  let ok = true;
+  const muros = d.muros as unknown;
+  if (muros !== undefined) {
+    if (typeof muros !== 'object' || muros === null || Array.isArray(muros)) {
+      errores.push('La configuración de muros debe ser un objeto.');
+      ok = false;
+    } else {
+      const config = muros as Record<string, unknown>;
+      if (config.omitidos !== undefined) {
+        if (!Array.isArray(config.omitidos) || !config.omitidos.every(id => typeof id === 'string')) {
+          errores.push('La lista de muros omitidos debe contener IDs de viga válidos.');
+          ok = false;
+        }
+      }
+      if (config.vanos !== undefined) {
+        if (
+          typeof config.vanos !== 'object'
+          || config.vanos === null
+          || Array.isArray(config.vanos)
+        ) {
+          errores.push('Los vanos deben ser un objeto con ancho en metros por viga.');
+          ok = false;
+        } else {
+          for (const [id, valor] of Object.entries(config.vanos as Record<string, unknown>)) {
+            if (typeof valor !== 'number' || !Number.isFinite(valor) || valor < 0) {
+              errores.push(`El vano de "${id}" debe ser un número mayor o igual a cero.`);
+              ok = false;
+            }
+          }
+        }
+      }
+    }
+  }
+  if (d.azoteaTransitable !== undefined && typeof d.azoteaTransitable !== 'boolean') {
+    errores.push('El indicador de azotea transitable debe ser verdadero o falso.');
+    ok = false;
+  }
+  return ok;
+}
+
+function esCandidatoMuro(viga: VigaGeometria, datos: DatosCasa): boolean {
+  if (datos.sistema === 'confinada') return true;
+  return viga.dir === 'x'
+    ? viga.ejeFijo === 0 || viga.ejeFijo === datos.nPanosY
+    : viga.ejeFijo === 0 || viga.ejeFijo === datos.nPanosX;
+}
+
+export interface MuroCandidato {
+  vigaId: string;
+  muroId: string;
+  dir: Direccion;
+  ejeFijo: number;
+  desde: number;
+  hasta: number;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  longitud: number;
+  etiqueta: string;
+  grupo: string;
+}
+
+/**
+ * Catálogo de tramos donde puede existir muro: todos los ejes en albañilería
+ * confinada y solo el perímetro en pórticos. Lo usan el wizard y el tablero.
+ */
+export function catalogoMuros(datos: DatosCasa): MuroCandidato[] {
+  const errores = validarDatosCasa(datos);
+  if (errores.length > 0) {
+    throw new Error(`Datos de la casa inválidos: ${errores.join(' ')}`);
+  }
+  const ejesX = construirEjes(datos.largo, datos.nPanosX, 'x', datos.ejesX);
+  const ejesY = construirEjes(datos.ancho, datos.nPanosY, 'y', datos.ejesY);
+  const panos = construirPanos(ejesX, ejesY, datos.nPanosX, datos.nPanosY);
+  const vigas = construirVigas(ejesX, ejesY, panos, datos);
+
+  return vigas
+    .filter(viga => esCandidatoMuro(viga, datos))
+    .map(viga => {
+      const eje = viga.dir === 'x' ? `Y${viga.ejeFijo + 1}` : `X${viga.ejeFijo + 1}`;
+      const desde = viga.dir === 'x' ? `X${viga.desde + 1}` : `Y${viga.desde + 1}`;
+      const hasta = viga.dir === 'x' ? `X${viga.hasta + 1}` : `Y${viga.hasta + 1}`;
+      return {
+        vigaId: viga.id,
+        muroId: `M-${viga.id}`,
+        dir: viga.dir,
+        ejeFijo: viga.ejeFijo,
+        desde: viga.desde,
+        hasta: viga.hasta,
+        x0: viga.x0,
+        y0: viga.y0,
+        x1: viga.x1,
+        y1: viga.y1,
+        longitud: viga.luz,
+        etiqueta: `Eje ${eje} · tramo ${desde}–${hasta}`,
+        grupo: viga.dir === 'x'
+          ? 'Muros en X (sobre ejes Y)'
+          : 'Muros en Y (sobre ejes X)',
+      };
+    });
 }
 
 function validarEjes(
@@ -309,28 +451,31 @@ function bTributariaViga(
 
 function construirMuros(vigas: VigaGeometria[], datos: DatosCasa): MuroGeometria[] {
   const muros: MuroGeometria[] = [];
+  const omitidos = new Set(datos.muros?.omitidos ?? []);
 
   for (const viga of vigas) {
-    const esPerimetro = viga.dir === 'x'
-      ? viga.ejeFijo === 0 || viga.ejeFijo === datos.nPanosY
-      : viga.ejeFijo === 0 || viga.ejeFijo === datos.nPanosX;
-
     // En albañilería confinada se asume muro en todos los ejes; en pórticos,
-    // solo tabiques de fachada. El usuario podrá apagar ejes en una fase
-    // posterior.
-    if (datos.sistema === 'confinada' || esPerimetro) {
-      muros.push({
-        id: `M-${viga.id}`,
-        vigaId: viga.id,
-        dir: viga.dir,
-        x0: viga.x0,
-        y0: viga.y0,
-        x1: viga.x1,
-        y1: viga.y1,
-        longitud: viga.luz,
-        espesor: MURO.espesorSoga,
-      });
-    }
+    // solo tabiques de fachada. El usuario puede apagar tramos y declarar vanos.
+    if (!esCandidatoMuro(viga, datos)) continue;
+    if (omitidos.has(viga.id)) continue;
+
+    const vanoRaw = datos.muros?.vanos?.[viga.id] ?? 0;
+    const vano = Math.min(viga.luz, Math.max(0, Number.isFinite(vanoRaw) ? vanoRaw : 0));
+    const longitudNeta = Math.max(0, viga.luz - vano);
+
+    muros.push({
+      id: `M-${viga.id}`,
+      vigaId: viga.id,
+      dir: viga.dir,
+      x0: viga.x0,
+      y0: viga.y0,
+      x1: viga.x1,
+      y1: viga.y1,
+      longitud: viga.luz,
+      vano,
+      longitudNeta,
+      espesor: MURO.espesorSoga,
+    });
   }
 
   return muros;
@@ -379,4 +524,35 @@ function construirEscalera(panos: PanoEstructural[]): EscaleraGeometria | undefi
     ancho: Math.floor(ancho * 100) / 100,
     largo: Math.max(0.5, Math.max(pano.anchoX, pano.anchoY) - 0.2),
   };
+}
+
+/**
+ * Parte un muro en sus tramos sólidos dejando un vano centrado de ancho
+ * `vano`. Se usa para dibujar el hueco real en 2D y 3D.
+ */
+export function segmentosSolidoMuro(
+  muro: Pick<MuroGeometria, 'x0' | 'y0' | 'x1' | 'y1' | 'longitud' | 'vano'>,
+): Array<{ x0: number; y0: number; x1: number; y1: number }> {
+  const longitud = muro.longitud;
+  if (!(longitud > TOL)) return [];
+  const vano = Math.min(longitud, Math.max(0, muro.vano ?? 0));
+  if (vano <= TOL) {
+    return [{ x0: muro.x0, y0: muro.y0, x1: muro.x1, y1: muro.y1 }];
+  }
+  if (vano >= longitud - TOL) return [];
+
+  const ux = (muro.x1 - muro.x0) / longitud;
+  const uy = (muro.y1 - muro.y0) / longitud;
+  const solido = (longitud - vano) / 2;
+  const punto = (s: number) => ({
+    x: muro.x0 + ux * s,
+    y: muro.y0 + uy * s,
+  });
+  const p1 = punto(solido);
+  const p2 = punto(solido + vano);
+
+  return [
+    { x0: muro.x0, y0: muro.y0, x1: p1.x, y1: p1.y },
+    { x0: p2.x, y0: p2.y, x1: muro.x1, y1: muro.y1 },
+  ];
 }

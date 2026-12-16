@@ -484,11 +484,24 @@ export function calcVigas(p: ParamsVigas): Resultado {
     avisos.push({ n: 'warn', t: `En confinada el ancho de viga suele ser el del muro (13 cm). Tienes ${p.b} cm.` });
   }
 
-  // Peralte frente a la luz: aun en el caso más favorable de E.060 (viga
-  // simplemente apoyada) el peralte no debería bajar de L/16.
-  const peralteMin = (p.luz * 100) / 16;
-  if (p.h < peralteMin)
-    avisos.push({ n: 'warn', t: `Peralte ${p.h} cm para una luz de ${p.luz} m: por debajo de L/16 (${peralteMin.toFixed(0)} cm). Revisa la deflexión; si la viga soporta tabiques, dale más peralte o consulta a un ingeniero.` });
+  // Peralte: una solera sobre muro se rige por E.070 (h ≥ espesor de losa y
+  // mínimo 20 cm), no por L/16. En pórticos o en un tramo sin muro (viga
+  // flexural) sí corresponde avisar por deflexión.
+  const esSoleraConfinada = sis === 'confinada' && p.tipoViga !== 'viga';
+  if (esSoleraConfinada) {
+    const minimoSolera = Math.max(20, espesorLosa);
+    if (p.h < minimoSolera) {
+      const exigencia = espesorLosa > 20
+        ? `al menos el espesor de la losa adyacente (${espesorLosa} cm) y no menos de 20 cm`
+        : 'al menos 20 cm y ser ≥ al espesor de la losa adyacente';
+      avisos.push({ n: 'warn', t: `Peralte ${p.h} cm: una solera de confinamiento debe tener ${exigencia} (RNE E.070 Art. 20.4).` });
+    }
+  } else {
+    const divisor = sis === 'confinada' ? 12 : 16;
+    const peralteMin = (p.luz * 100) / divisor;
+    if (p.h < peralteMin)
+      avisos.push({ n: 'warn', t: `Peralte ${p.h} cm para una luz de ${p.luz} m: por debajo de L/${divisor} (${peralteMin.toFixed(0)} cm). Revisa la deflexión${sis === 'confinada' ? ' del tramo sin muro' : ''}; si la viga soporta tabiques, dale más peralte o consulta a un ingeniero.` });
+  }
 
   const aSup = aceroData(p.dSup);
   const aInf = aceroData(p.dInf);

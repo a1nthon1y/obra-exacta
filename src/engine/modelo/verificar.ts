@@ -7,7 +7,7 @@
  */
 
 import { CIMIENTO, COLUMNA, ENVOLVENTE, ESCALERA, LOSA, MURO, VIGA } from '../reglas/reglas';
-import { cargaLosa } from './cargas';
+import { cargaEscaleraIncremental, cargaLosa, redondearArriba } from './cargas';
 import { calcularDensidadMuros } from './densidad';
 import type {
   Chequeo,
@@ -87,31 +87,100 @@ export function verificarModelo(modelo: ModeloEstructural, parcial: ParcialModel
   const luzMaximaViga = datos.sistema === 'confinada'
     ? VIGA.luzMaximaConfinada
     : VIGA.luzMaximaPorticos;
-  const divisorDeflexion = datos.sistema === 'confinada'
-    ? VIGA.divisorDeflexionConfinada
-    : VIGA.divisorDeflexionPorticos;
+  const losaPorPano = new Map(parcial.losas.map(l => [l.panoId, l]));
+  const geometriaViga = new Map(modelo.elementos.vigas.map(g => [g.id, g]));
+  const espesorAdyacenteViga = (viga: VigaPredimensionada): number => {
+    const g = geometriaViga.get(viga.vigaId);
+    if (!g) return LOSA.espesorMinimo;
+    const ids: string[] = [];
+    if (g.dir === 'x') {
+      ids.push(`P-${g.desde + 1}-${g.ejeFijo}`);
+      ids.push(`P-${g.desde + 1}-${g.ejeFijo + 1}`);
+    } else {
+      ids.push(`P-${g.ejeFijo}-${g.desde + 1}`);
+      ids.push(`P-${g.ejeFijo + 1}-${g.desde + 1}`);
+    }
+    let max = 0;
+    for (const id of ids) {
+      const losa = losaPorPano.get(id);
+      if (losa && losa.espesor > max) max = losa.espesor;
+    }
+    return max > 0 ? max : LOSA.espesorMinimo;
+  };
 
   for (const viga of parcial.vigas) {
     const problemas: string[] = [];
+    const tipo = viga.tipo ?? (datos.sistema === 'confinada' ? 'solera' : 'viga');
+    const esSolera = datos.sistema === 'confinada' && tipo === 'solera';
+    const esFlexuralConfinada = datos.sistema === 'confinada' && tipo === 'viga';
+    const divisorDeflexion = esSolera
+      ? VIGA.divisorDeflexionConfinada
+      : datos.sistema === 'confinada'
+        ? VIGA.divisorDeflexionConfinada
+        : VIGA.divisorDeflexionPorticos;
     const hMinima = (viga.luz * 100) / divisorDeflexion;
+
     if (viga.luz > luzMaximaViga + 1e-9) {
       problemas.push(`luz ${viga.luz.toFixed(2)} m > ${luzMaximaViga} m`);
-    }
-    if (viga.h < hMinima - 1e-9) {
-      problemas.push(`peralte ${viga.h} cm < L/${divisorDeflexion} = ${hMinima.toFixed(1)} cm`);
     }
     if (viga.h > VIGA.hMaxima + 1e-9) {
       problemas.push(`peralte ${viga.h} cm > ${VIGA.hMaxima} cm`);
     }
-    chequeos.push(chequeo(
-      `viga-${viga.vigaId}`,
-      `Viga ${viga.vigaId}`,
-      problemas.length > 0 ? 'bad' : 'ok',
-      problemas.length > 0
-        ? problemas.join('; ')
-        : `${viga.b}×${viga.h} cm para luz ${viga.luz.toFixed(2)} m; cumple L/${divisorDeflexion}.`,
-      datos.sistema === 'confinada' ? 'RNE E.070' : 'RNE E.060',
-    ));
+
+    if (esSolera) {
+      const espesorLosa = espesorAdyacenteViga(viga);
+      const hMinimaSolera = Math.max(
+        VIGA.hMinimaConfinada,
+        redondearArriba(espesorLosa, VIGA.redondeo),
+      );
+      if (viga.h < hMinimaSolera - 1e-9) {
+        problemas.push(
+          `peralte ${viga.h} cm < mínimo de solera ${hMinimaSolera} cm (losa adyacente ${espesorLosa.toFixed(1)} cm, mínimo ${VIGA.hMinimaConfinada} cm)`,
+        );
+      }
+      chequeos.push(chequeo(
+        `viga-${viga.vigaId}`,
+        `Solera ${viga.vigaId}`,
+        problemas.length > 0 ? 'bad' : 'ok',
+        problemas.length > 0
+          ? problemas.join('; ')
+          : `${viga.b}×${viga.h} cm, solera sobre muro para luz ${viga.luz.toFixed(2)} m; espesor de losa adyacente ${espesorLosa.toFixed(1)} cm; cumple h ≥ losa y ≥ ${VIGA.hMinimaConfinada} cm (no se usa L/${divisorDeflexion} para soleras).`,
+        'RNE E.070 Art. 20.4',
+      ));
+    } else if (esFlexuralConfinada) {
+      if (viga.h < hMinima - 1e-9) {
+        problemas.push(`peralte ${viga.h} cm < L/${divisorDeflexion} = ${hMinima.toFixed(1)} cm`);
+      }
+      chequeos.push(chequeo(
+        `viga-${viga.vigaId}`,
+        `Viga ${viga.vigaId}`,
+        problemas.length > 0 ? 'bad' : 'ok',
+        problemas.length > 0
+          ? problemas.join('; ')
+          : `${viga.b}×${viga.h} cm, viga flexural en tramo sin muro, luz ${viga.luz.toFixed(2)} m; cumple h ≥ L/${divisorDeflexion}.`,
+        'RNE E.060',
+      ));
+      chequeos.push(chequeo(
+        `viga-sin-muro-${viga.vigaId}`,
+        `Tramo sin muro ${viga.vigaId}`,
+        'warn',
+        `Sin muro portante en albañilería confinada: el tramo se predimensiona como viga flexural (${viga.b}×${viga.h} cm, h ≥ L/${VIGA.divisorDeflexionConfinada}). Revisa dintel, arranque de muro, continuidad y cimentación de las columnas con un ingeniero; no es un diseño de viga.`,
+        'RNE E.060 / E.070',
+      ));
+    } else {
+      if (viga.h < hMinima - 1e-9) {
+        problemas.push(`peralte ${viga.h} cm < L/${divisorDeflexion} = ${hMinima.toFixed(1)} cm`);
+      }
+      chequeos.push(chequeo(
+        `viga-${viga.vigaId}`,
+        `Viga ${viga.vigaId}`,
+        problemas.length > 0 ? 'bad' : 'ok',
+        problemas.length > 0
+          ? problemas.join('; ')
+          : `${viga.b}×${viga.h} cm para luz ${viga.luz.toFixed(2)} m; cumple L/${divisorDeflexion}.`,
+        'RNE E.060',
+      ));
+    }
   }
 
   // ── Columnas ───────────────────────────────────────────────────────────────
@@ -152,6 +221,8 @@ export function verificarModelo(modelo: ModeloEstructural, parcial: ParcialModel
   // ── Muros ──────────────────────────────────────────────────────────────────
   for (const muro of parcial.muros) {
     const problemas: string[] = [];
+    const vano = muro.vano ?? 0;
+    const neta = muro.longitudNeta ?? Math.max(0, muro.longitud - vano);
     if (muro.espesor < MURO.espesorMinimo - 1e-9) {
       problemas.push(`espesor ${muro.espesor.toFixed(2)} m < ${MURO.espesorMinimo} m`);
     }
@@ -170,9 +241,33 @@ export function verificarModelo(modelo: ModeloEstructural, parcial: ParcialModel
       estado,
       problemas.length > 0
         ? problemas.join('; ')
-        : `H/e = ${muro.altura.toFixed(2)}/${muro.espesor.toFixed(2)} = ${muro.esbeltez.toFixed(1)}; carga al cimiento ${muro.cargaServicio.toFixed(2)} t/m.`,
+        : `Tramo ${muro.longitud.toFixed(2)} m, vano ${vano.toFixed(2)} m, longitud neta ${neta.toFixed(2)} m; H/e = ${muro.altura.toFixed(2)}/${muro.espesor.toFixed(2)} = ${muro.esbeltez.toFixed(1)}; carga al cimiento ${muro.cargaServicio.toFixed(2)} t/m.`,
       'RNE E.070',
     ));
+
+    if (
+      vano > MURO.anchoVanoAviso + 1e-9
+      || (muro.longitud > 1e-9 && vano / muro.longitud > MURO.fraccionVanoAviso + 1e-9)
+    ) {
+      const pct = muro.longitud > 0 ? (vano / muro.longitud) * 100 : 0;
+      chequeos.push(chequeo(
+        `muro-vano-${muro.muroId}`,
+        `Vano en ${muro.muroId}`,
+        'warn',
+        `Vano total ${vano.toFixed(2)} m (${pct.toFixed(0)}% del tramo ${muro.longitud.toFixed(2)} m): supera el aviso de ${MURO.anchoVanoAviso} m o ${Math.round(MURO.fraccionVanoAviso * 100)}% del tramo. Revisa dinteles, continuidad y arriostre con un ingeniero; el dintel no se diseña en este modelo.`,
+        'RNE E.070 / E.060',
+      ));
+    }
+
+    if (neta < MURO.longitudMinimaPortante - 1e-9) {
+      chequeos.push(chequeo(
+        `muro-corto-${muro.muroId}`,
+        `Muro corto ${muro.muroId}`,
+        'warn',
+        `Longitud neta ${neta.toFixed(2)} m < ${MURO.longitudMinimaPortante} m: el tramo no aporta a la densidad de muros según E.070 y requiere revisión de un ingeniero.`,
+        'RNE E.070',
+      ));
+    }
   }
 
   // ── Cimentación ────────────────────────────────────────────────────────────
@@ -236,6 +331,26 @@ export function verificarModelo(modelo: ModeloEstructural, parcial: ParcialModel
       'bad',
       'Falta la presión admisible del suelo para dimensionar la cimentación.',
       'RNE E.050',
+    ));
+  }
+
+  if (datos.suelo === 'manual') {
+    chequeos.push(chequeo(
+      'perfil-suelo-manual',
+      'Perfil de suelo asumido',
+      'info',
+      'Ingresaste presión admisible manual sin perfil E.030: para la densidad de muros se asume el perfil S3 (conservador). El estudio de suelos y el ingeniero deben confirmar el perfil real.',
+      'RNE E.030 / E.050',
+    ));
+  }
+
+  if (datos.azoteaTransitable === true) {
+    chequeos.push(chequeo(
+      'azotea-transitable',
+      'Azotea transitable',
+      'warn',
+      'Se usa sobrecarga de 200 kg/m² para azotea accesible o terraza (RNE E.020). Revisa accesos, parapetos, impermeabilización y refuerzo con un ingeniero; el modelo no diseña esos elementos.',
+      'RNE E.020 / E.060',
     ));
   }
 
@@ -335,7 +450,9 @@ export function verificarModelo(modelo: ModeloEstructural, parcial: ParcialModel
       estado,
       `X: ${densidad.xPct.toFixed(2)}% · Y: ${densidad.yPct.toFixed(2)}% · mínimo ${densidad.minimaPct.toFixed(2)}% `
         + `(Z=${densidad.z.toFixed(2)} × U=${densidad.u.toFixed(2)} × S=${densidad.s.toFixed(2)} × N=${datos.pisos} / ${MURO.densidadMinimaDenominador}). `
-        + `Perfil ${densidad.perfil} asumido desde suelo "${datos.suelo}"; solo muros con L ≥ ${MURO.longitudMinimaPortante.toFixed(1)} m. `
+        + `Perfil ${densidad.perfil} asumido desde suelo "${datos.suelo}"${densidad.manual ? ' (manual: S3 conservador)' : ''}; solo muros con L neta ≥ ${MURO.longitudMinimaPortante.toFixed(1)} m. `
+        + `X: ${densidad.longitudNetaX.toFixed(2)} m netos en ${densidad.tramosX} tramos (${densidad.tramosUtilesX} útiles, ${densidad.longitudUtilX.toFixed(2)} m útiles, vanos descontados ${densidad.vanosX.toFixed(2)} m); `
+        + `Y: ${densidad.longitudNetaY.toFixed(2)} m netos en ${densidad.tramosY} tramos (${densidad.tramosUtilesY} útiles, ${densidad.longitudUtilY.toFixed(2)} m útiles, vanos descontados ${densidad.vanosY.toFixed(2)} m). `
         + (sinMuros
           ? 'Falta densidad en una dirección: requiere ingeniero.'
           : densidad.cumple
@@ -350,13 +467,14 @@ export function verificarModelo(modelo: ModeloEstructural, parcial: ParcialModel
   // ── Balance de cargas de losa ─────────────────────────────────────────────
   // Cada paño debe repartir toda su carga entre las vigas que lo soportan.
   // Si no cuadra, hay un error de geometría o de tributarias.
+  const azoteaTransitable = datos.azoteaTransitable === true;
   for (const nivel of niveles) {
     let calculadaMuerta = 0;
     let calculadaViva = 0;
     for (const pano of planta.panos) {
       const losa = parcial.losas.find(l => l.panoId === pano.id);
       if (!losa) continue;
-      const q = cargaLosa(losa.espesor, nivel.tipo);
+      const q = cargaLosa(losa.espesor, nivel.tipo, azoteaTransitable);
       calculadaMuerta += pano.anchoX * pano.anchoY * q.muerta;
       calculadaViva += pano.anchoX * pano.anchoY * q.viva;
     }
@@ -383,6 +501,43 @@ export function verificarModelo(modelo: ModeloEstructural, parcial: ParcialModel
         : `No cuadra la losa: calculada ${calculadaMuerta.toFixed(0)} kg vs asignada ${asignadaMuerta.toFixed(0)} kg (muerta), ${calculadaViva.toFixed(0)} vs ${asignadaViva.toFixed(0)} kg (viva).`,
       'Control interno del motor',
     ));
+  }
+
+  // ── Balance del incremento de escalera ────────────────────────────────────
+  // La escalera se suma como incremento sobre la losa del primer paño; este
+  // chequeo comprueba que el total incremental cuadre con lo asignado a vigas.
+  if (parcial.escalera) {
+    const escalera = parcial.escalera;
+    const losaEscalera = parcial.losas.find(l => l.panoId === escalera.panoId);
+    if (losaEscalera && planta.panos.some(p => p.id === escalera.panoId)) {
+      for (const nivel of niveles) {
+        const incremento = cargaEscaleraIncremental(
+          losaEscalera.espesor,
+          nivel.tipo,
+          escalera,
+          azoteaTransitable,
+        );
+        let asignadaMuerta = 0;
+        let asignadaViva = 0;
+        for (const viga of parcial.vigas) {
+          const carga = viga.cargas.find(c => c.nivelId === nivel.id);
+          if (!carga) continue;
+          asignadaMuerta += (carga.escaleraMuerta ?? 0) * viga.luz;
+          asignadaViva += (carga.escaleraViva ?? 0) * viga.luz;
+        }
+        const cuadra = porcentajeDiferencia(incremento.totalMuerta, asignadaMuerta) <= 0.01
+          && porcentajeDiferencia(incremento.totalViva, asignadaViva) <= 0.01;
+        chequeos.push(chequeo(
+          `balance-escalera-${nivel.id}`,
+          `Balance de escalera ${nivel.id}`,
+          cuadra ? 'ok' : 'bad',
+          cuadra
+            ? `Incremento por escalera ${(incremento.totalMuerta + incremento.totalViva).toFixed(0)} kg = asignado a vigas del paño ${(asignadaMuerta + asignadaViva).toFixed(0)} kg; la losa base ya se contó en balance-${nivel.id}.`
+            : `No cuadra la escalera: calculada ${incremento.totalMuerta.toFixed(0)} kg vs asignada ${asignadaMuerta.toFixed(0)} kg (muerta), ${incremento.totalViva.toFixed(0)} vs ${asignadaViva.toFixed(0)} kg (viva).`,
+          'Control interno del motor',
+        ));
+      }
+    }
   }
 
   // ── Escalera ───────────────────────────────────────────────────────────────

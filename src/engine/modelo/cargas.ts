@@ -6,7 +6,7 @@
  */
 
 import { CARGA, SUELO } from '../reglas/reglas';
-import type { TipoNivel, TipoSuelo } from './tipos';
+import type { EscaleraPredimensionada, TipoNivel, TipoSuelo } from './tipos';
 
 /**
  * Peso propio total de la losa aligerada según E.020 (Anexo 1): incluye
@@ -45,11 +45,17 @@ export interface CargaLosa {
 }
 
 /** Carga por m² de losa aligerada, separada en muerta y viva. */
-export function cargaLosa(espesorCm: number, tipo: TipoNivel): CargaLosa {
+export function cargaLosa(
+  espesorCm: number,
+  tipo: TipoNivel,
+  azoteaTransitable = false,
+): CargaLosa {
   const pesoPropio = pesoLosaAligerada(espesorCm);
   const acabados = CARGA.acabadosPiso;
   const tabiques = tipo === 'piso' ? CARGA.tabiques : 0;
-  const viva = tipo === 'azotea' ? CARGA.vivaAzotea : CARGA.vivaVivienda;
+  const viva = tipo === 'azotea'
+    ? (azoteaTransitable ? CARGA.vivaAzoteaAccesible : CARGA.vivaAzotea)
+    : CARGA.vivaVivienda;
   const muerta = pesoPropio + acabados + tabiques;
 
   return {
@@ -59,6 +65,47 @@ export function cargaLosa(espesorCm: number, tipo: TipoNivel): CargaLosa {
     muerta,
     viva,
     servicio: muerta + viva,
+  };
+}
+
+export interface IncrementoEscalera {
+  muertaKgM2: number; // kg/m² de huella en planta
+  vivaKgM2: number;   // kg/m²
+  area: number;       // m² — ancho × desarrollo de la escalera
+  totalMuerta: number; // kg
+  totalViva: number;   // kg
+}
+
+/**
+ * Incremento de carga de la escalera sobre la losa ya contada.
+ *
+ * La losa aligerada del paño ya aporta su peso propio y su carga viva en toda
+ * el área. La escalera agrega la losa inclinada (lanzamiento por hipotenusa)
+ * y el volumen de los escalones, menos el peso propio de la losa que ya está
+ * en el balance. La sobrecarga viva se eleva hasta E.020 escaleras (200 kg/m²)
+ * solo si supera la viva de la losa de ese nivel.
+ */
+export function cargaEscaleraIncremental(
+  espesorLosaCm: number,
+  tipo: TipoNivel,
+  escalera: EscaleraPredimensionada,
+  azoteaTransitable = false,
+): IncrementoEscalera {
+  const qLosa = cargaLosa(espesorLosaCm, tipo, azoteaTransitable);
+  const desarrollo = Math.max(escalera.desarrollo, 1e-9);
+  const hipotenusa = Math.hypot(desarrollo, escalera.altura);
+  const losaInclinada = (escalera.lanzamiento / 100) * (hipotenusa / desarrollo) * CARGA.pesoConcreto;
+  const escalones = 0.5 * (escalera.contrahuella / 100) * CARGA.pesoConcreto;
+  const muertaKgM2 = Math.max(0, losaInclinada + escalones - qLosa.pesoPropio);
+  const vivaKgM2 = Math.max(0, CARGA.vivaEscalera - qLosa.viva);
+  const area = Math.max(0, escalera.ancho * escalera.desarrollo);
+
+  return {
+    muertaKgM2,
+    vivaKgM2,
+    area,
+    totalMuerta: muertaKgM2 * area,
+    totalViva: vivaKgM2 * area,
   };
 }
 

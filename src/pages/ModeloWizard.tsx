@@ -2,8 +2,14 @@ import React, { useMemo, useState } from 'react';
 import { ENVOLVENTE } from '../engine/reglas/reglas';
 import { SUELO_ETIQUETA, ZONA_ETIQUETA } from '../config/casa';
 import type { DatosCasa } from '../engine/modelo';
-import { aBorrador, desdeBorrador } from '../components/modeloVista';
+import type { MuroCandidato } from '../engine/modelo/geometria';
+import {
+  aBorrador,
+  catalogoMurosDesdeBorrador,
+  desdeBorrador,
+} from '../components/modeloVista';
 import type { BorradorCasa } from '../components/modeloVista';
+import { EditorMuros } from '../components/EditorMuros';
 
 interface Props {
   casaInicial: DatosCasa;
@@ -12,7 +18,7 @@ interface Props {
   onAbrirTablero: (datos?: DatosCasa) => void;
 }
 
-const PASOS = ['Tu casa', 'Las medidas', 'Suelo y material'] as const;
+const PASOS = ['Tu casa', 'Las medidas', 'Muros y azotea', 'Suelo y material'] as const;
 
 const SUELOS: Array<{ valor: BorradorCasa['suelo']; etiqueta: string }> = [
   { valor: 'blando', etiqueta: SUELO_ETIQUETA.blando },
@@ -31,8 +37,9 @@ const FCS: Array<{ valor: BorradorCasa['fc']; etiqueta: string }> = [
 /**
  * Entrada rápida “Predimensiona mi casa” (F4).
  *
- * Hace solo las preguntas que cambian el modelo. Al terminar escribe `casa` y
- * abre el tablero completo, donde se pueden afinar paños, suelo y f'c.
+ * Hace solo las preguntas que cambian el modelo en cuatro pasos: casa,
+ * medidas, muros/azotea y suelo/material. Al terminar escribe `casa` y abre el
+ * tablero completo, donde se pueden afinar los mismos datos.
  */
 export const ModeloWizard: React.FC<Props> = ({
   casaInicial,
@@ -43,15 +50,67 @@ export const ModeloWizard: React.FC<Props> = ({
   const [paso, setPaso] = useState(0);
   const [borrador, setBorrador] = useState<BorradorCasa>(() => aBorrador(casaInicial));
   const parseo = useMemo(() => desdeBorrador(borrador), [borrador]);
+  // El catálogo sale de la geometría base, aunque un vano o un dato de suelo
+  // estén pendientes: así el editor sigue visible para corregirlos.
+  const catalogo = useMemo<MuroCandidato[]>(
+    () => catalogoMurosDesdeBorrador(borrador),
+    [borrador],
+  );
+  // Validación por paso: las medidas no se bloquean por un vano inválido de
+  // otro paso, y los muros no se bloquean por un suelo manual sin q_adm.
+  const sinSueloNiMuros: BorradorCasa = useMemo(() => ({
+    ...borrador,
+    suelo: 'intermedio',
+    pa: '',
+    zonaSismica: '2',
+    fc: '210',
+    murosOmitidos: [],
+    murosVanos: {},
+  }), [borrador]);
+  const sinSuelo: BorradorCasa = useMemo(() => ({
+    ...borrador,
+    suelo: 'intermedio',
+    pa: '',
+    zonaSismica: '2',
+    fc: '210',
+  }), [borrador]);
+  const medidasValidas = useMemo(
+    () => desdeBorrador(sinSueloNiMuros).datos !== undefined,
+    [sinSueloNiMuros],
+  );
+  const murosValidos = useMemo(
+    () => desdeBorrador(sinSuelo).datos !== undefined,
+    [sinSuelo],
+  );
+  const pasoValido = paso === 0
+    ? true
+    : paso === 1
+      ? medidasValidas
+      : paso === 2
+        ? murosValidos
+        : parseo.datos !== undefined;
 
   function cambiar(cambio: Partial<BorradorCasa>) {
-    setBorrador(actual => ({ ...actual, ...cambio }));
+    setBorrador(actual => {
+      const cambiaSistema = cambio.sistema !== undefined && cambio.sistema !== actual.sistema;
+      const cambiaPanos = (cambio.nPanosX !== undefined && cambio.nPanosX !== actual.nPanosX)
+        || (cambio.nPanosY !== undefined && cambio.nPanosY !== actual.nPanosY);
+      return {
+        ...actual,
+        ...cambio,
+        ...(cambiaSistema || cambiaPanos ? { murosOmitidos: [], murosVanos: {} } : {}),
+      };
+    });
   }
 
   function terminar() {
     if (!parseo.datos) return;
     onComplete({ ...parseo.datos, nombre: parseo.datos.nombre.trim() || 'Mi casa' });
   }
+
+  const idsCatalogo = new Set(catalogo.map(c => c.vigaId));
+  const omitidosActivos = borrador.murosOmitidos.filter(id => idsCatalogo.has(id)).length;
+  const activos = Math.max(0, catalogo.length - omitidosActivos);
 
   return (
     <div className="page modelo-wizard">
@@ -60,7 +119,7 @@ export const ModeloWizard: React.FC<Props> = ({
         <div>
           <div className="calc-title">🏡 Predimensiona mi casa</div>
           <div className="form-hint" style={{ marginTop: 2 }}>
-            Tres pasos rápidos. Después puedes afinar todo en el tablero.
+            Cuatro pasos rápidos. Después puedes afinar todo en el tablero.
           </div>
         </div>
       </div>
@@ -224,7 +283,55 @@ export const ModeloWizard: React.FC<Props> = ({
 
         {paso === 2 && (
           <div>
-            <div className="form-section-title">3. Suelo y material</div>
+            <div className="form-section-title">3. Muros, vanos y azotea</div>
+
+            <EditorMuros
+              catalogo={catalogo}
+              omitidos={borrador.murosOmitidos}
+              vanos={borrador.murosVanos}
+              sistema={borrador.sistema}
+              onCambio={cambio => cambiar({
+                ...(cambio.omitidos !== undefined ? { murosOmitidos: cambio.omitidos } : {}),
+                ...(cambio.vanos !== undefined ? { murosVanos: cambio.vanos } : {}),
+              })}
+            />
+
+            <label className="modelo-check">
+              <input
+                type="checkbox"
+                checked={borrador.azoteaTransitable}
+                onChange={e => cambiar({ azoteaTransitable: e.target.checked })}
+              />
+              <span>
+                Azotea transitable o terraza
+                <small>
+                  Sube la sobrecarga de la losa de azotea de 100 a 200 kg/m² (RNE E.020)
+                  y agrega una alerta para revisar accesos, parapetos, impermeabilización
+                  y refuerzo. El modelo no diseña esos elementos.
+                </small>
+              </span>
+            </label>
+
+            <label className="modelo-check">
+              <input
+                type="checkbox"
+                checked={borrador.escalera}
+                onChange={e => cambiar({ escalera: e.target.checked })}
+              />
+              <span>
+                Incluir escalera en el primer paño
+                <small>
+                  Se predimensiona y su incremento de carga se suma al balance global
+                  sobre la losa ya contada, en el paño P-1-1.
+                </small>
+              </span>
+            </label>
+          </div>
+        )}
+
+        {paso === 3 && (
+          <div>
+            <div className="form-section-title">4. Suelo y material</div>
 
             <div className="campo">
               <label htmlFor="wiz-suelo">Tipo de suelo</label>
@@ -239,6 +346,7 @@ export const ModeloWizard: React.FC<Props> = ({
               </select>
               <div className="form-hint">
                 Si no tienes estudio de mecánica de suelos, usa el valor más conservador que conozcas.
+                Con suelo manual se asume perfil E.030 S3 conservador para densidad de muros.
               </div>
             </div>
 
@@ -285,30 +393,21 @@ export const ModeloWizard: React.FC<Props> = ({
               </div>
             </div>
 
-            <label className="modelo-check">
-              <input
-                type="checkbox"
-                checked={borrador.escalera}
-                onChange={e => cambiar({ escalera: e.target.checked })}
-              />
-              <span>
-                Incluir escalera en el primer paño
-                <small>Se predimensiona como referencia; no se suma al balance global de cargas.</small>
-              </span>
-            </label>
-
             {parseo.datos && (
               <div className="modelo-wizard-resumen">
                 <b>Listo:</b> {parseo.datos.nombre.trim() || 'Mi casa'} · {parseo.datos.pisos} piso(s) ·{' '}
                 {parseo.datos.largo} × {parseo.datos.ancho} m ·{' '}
                 {parseo.datos.nPanosX}×{parseo.datos.nPanosY} paños ·{' '}
-                {parseo.datos.sistema === 'confinada' ? 'albañilería confinada' : 'pórticos'}.
+                {parseo.datos.sistema === 'confinada' ? 'albañilería confinada' : 'pórticos'} ·{' '}
+                {activos}/{catalogo.length} muros activos ·{' '}
+                azotea {parseo.datos.azoteaTransitable ? 'transitable' : 'no transitable'}
+                {parseo.datos.escalera ? ' · con escalera' : ''}.
               </div>
             )}
           </div>
         )}
 
-        {parseo.errores.length > 0 && paso === 2 && (
+        {parseo.errores.length > 0 && (
           <div className="aviso bad modelo-validacion" role="alert">
             <span className="aviso-icon">⚠️</span>
             <div>
@@ -329,7 +428,12 @@ export const ModeloWizard: React.FC<Props> = ({
             {paso === 0 ? 'Cancelar' : '← Atrás'}
           </button>
           {paso < PASOS.length - 1 ? (
-            <button type="button" className="btn-primary" onClick={() => setPaso(paso + 1)}>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => setPaso(paso + 1)}
+              disabled={!pasoValido}
+            >
               Continuar →
             </button>
           ) : (
@@ -337,7 +441,7 @@ export const ModeloWizard: React.FC<Props> = ({
               type="button"
               className="btn-primary"
               onClick={terminar}
-              disabled={!parseo.datos}
+              disabled={!pasoValido}
             >
               Ver mi modelo →
             </button>

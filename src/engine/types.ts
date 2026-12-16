@@ -97,6 +97,8 @@ export interface ParamsVigas {
   rec: number;       // cm
   fc: 140 | 175 | 210 | 245 | 280;
   sis?: 'confinada' | 'porticos'; // sistema estructural (default: confinada)
+  /** Diferencia una solera sobre muro de una viga flexural en confinada. */
+  tipoViga?: 'solera' | 'viga';
   espesorLosa?: number;           // cm de losa apoyada sobre la viga (default: 0)
 }
 

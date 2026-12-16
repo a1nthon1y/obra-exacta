@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useObraStore } from '../store/obraStore';
 import { CASA_EJEMPLO, DATOS_CASA_INICIAL } from '../config/casa';
-import { crearModelo } from '../engine/modelo/geometria';
+import { catalogoMuros, crearModelo } from '../engine/modelo/geometria';
 import { predimensionarModelo } from '../engine/modelo/predimensionar';
 import { metrarModelo } from '../engine/modelo/metrar';
 import { ViewerShell } from '../components/ViewerShell';
@@ -12,7 +12,11 @@ import { ModeloResumen } from '../components/ModeloResumen';
 import { ModeloMetrado } from '../components/ModeloMetrado';
 import { ModeloFicha } from '../components/ModeloFicha';
 import { ModeloWhatIf } from '../components/ModeloWhatIf';
-import { aBorrador, desdeBorrador } from '../components/modeloVista';
+import {
+  aBorrador,
+  catalogoMurosDesdeBorrador,
+  desdeBorrador,
+} from '../components/modeloVista';
 import type { BorradorCasa } from '../components/modeloVista';
 import { fichaElemento } from '../components/fichaModelo';
 import type { SeleccionElemento } from '../components/fichaModelo';
@@ -83,6 +87,19 @@ export const ModeloCasa: React.FC<Props> = ({
     return metrarModelo(modelo, resultado);
   }, [modelo, resultado]);
 
+  const catalogo = useMemo(() => {
+    // Usa la geometría del borrador aunque un vano esté fuera de rango; si la
+    // base aún no es válida (campo vacío), conserva el catálogo del último
+    // modelo válido para que el editor no desaparezca.
+    const delBorrador = catalogoMurosDesdeBorrador(borrador);
+    if (delBorrador.length > 0) return delBorrador;
+    try {
+      return catalogoMuros(datos);
+    } catch {
+      return [];
+    }
+  }, [borrador, datos]);
+
   const ficha = useMemo(() => {
     if (!modelo || !resultado || !seleccion) return null;
     return fichaElemento(modelo, resultado, seleccion);
@@ -98,7 +115,14 @@ export const ModeloCasa: React.FC<Props> = ({
   }, [ficha, seleccion]);
 
   function actualizar(cambio: Partial<BorradorCasa>) {
-    const nuevo = { ...borrador, ...cambio };
+    const cambiaSistema = cambio.sistema !== undefined && cambio.sistema !== borrador.sistema;
+    const cambiaPanos = (cambio.nPanosX !== undefined && cambio.nPanosX !== borrador.nPanosX)
+      || (cambio.nPanosY !== undefined && cambio.nPanosY !== borrador.nPanosY);
+    const nuevo = {
+      ...borrador,
+      ...cambio,
+      ...(cambiaSistema || cambiaPanos ? { murosOmitidos: [], murosVanos: {} } : {}),
+    };
     setBorrador(nuevo);
     const parseado = desdeBorrador(nuevo);
     if (parseado.datos) setCasa(parseado.datos);
@@ -128,7 +152,13 @@ export const ModeloCasa: React.FC<Props> = ({
   }
 
   function descargarPdfMetrado() {
-    if (!metrado) return;
+    if (!metrado || !resultado) return;
+    let totalTramosMuro = catalogo.length;
+    try {
+      totalTramosMuro = catalogoMuros(datos).length;
+    } catch {
+      // Conserva la longitud del catálogo visible si los datos no se pueden leer.
+    }
     const { lineas } = totalizarObra(metrado.partidas, {});
     exportarReportePdf({
       titulo: `Metrado orientativo — ${datos.nombre}`,
@@ -144,6 +174,7 @@ export const ModeloCasa: React.FC<Props> = ({
       pasos: [
         `Modelo: ${datos.nombre}, ${datos.pisos} piso(s), ${datos.largo} × ${datos.ancho} m, ${datos.nPanosX}×${datos.nPanosY} paños.`,
         `Sistema: ${datos.sistema === 'confinada' ? 'albañilería confinada' : 'pórticos'}; f'c = ${datos.fc} kg/cm²; zona sísmica ${datos.zonaSismica}.`,
+        `Muros: ${resultado.muros.length}/${totalTramosMuro} tramos activos; vanos declarados ${resultado.muros.reduce((s, m) => s + m.vano, 0).toFixed(2)} m; azotea ${datos.azoteaTransitable ? 'transitable (200 kg/m²)' : 'no transitable (100 kg/m²)'}.`,
         ...metrado.supuestos,
         ...metrado.avisos,
         'Este PDF sale sin precios: el presupuesto se arma en Mi obra con tus precios y el metrado agregado.',
@@ -229,6 +260,7 @@ export const ModeloCasa: React.FC<Props> = ({
             onCambio={actualizar}
             onEjemplo={cargarEjemplo}
             onRestablecer={restablecer}
+            catalogo={catalogo}
           />
         </div>
 
@@ -279,8 +311,8 @@ export const ModeloCasa: React.FC<Props> = ({
           <div className="sugerir-card" style={{ marginTop: 14 }}>
             <div className="sugerir-title" style={{ fontSize: '0.86rem' }}>Cómo leer el modelo</div>
             <div className="form-hint" style={{ marginTop: 6, lineHeight: 1.55 }}>
-              <b>Planta 2D:</b> ejes, paños de losa, dirección de viguetas, vigas, columnas, muros,
-              cimentación y escalera. Las cotas están en metros.<br />
+              <b>Planta 2D:</b> ejes, paños de losa, dirección de viguetas, vigas, columnas, muros
+              con huecos de vanos, cimentación y escalera. Las cotas están en metros.<br />
               <b>Volumen 3D:</b> el mismo modelo en isométrico. La altura está exagerada 1.6× para
               que se lea la estructura; no es una perspectiva a escala. Toca una losa, viga,
               columna, muro, cimiento o la escalera para abrir su ficha.

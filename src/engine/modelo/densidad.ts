@@ -8,7 +8,8 @@
  *
  * El modelo de la app no pide el perfil de suelo E.030, así que lo deriva de
  * la categoría geotécnica del tablero. Es una simplificación declarada: el
- * estudio de suelos y el ingeniero deben confirmar el perfil real.
+ * estudio de suelos y el ingeniero deben confirmar el perfil real. Cuando el
+ * usuario ingresa una presión manual sin perfil, se asume S3 conservador.
  */
 
 import { MURO, SISMO } from '../reglas/reglas';
@@ -18,8 +19,10 @@ export type PerfilSuelo = 'S0' | 'S1' | 'S2' | 'S3';
 
 export interface MuroDensidad {
   dir: Direccion;
-  longitud: number; // m
+  longitud: number; // m — longitud total del tramo
   espesor: number;  // m
+  vano?: number;    // m — ancho total de vanos
+  longitudNeta?: number; // m — longitud útil = longitud - vano
 }
 
 export interface DensidadMuros {
@@ -32,17 +35,39 @@ export interface DensidadMuros {
   perfil: PerfilSuelo;
   cumple: boolean;
   cerca: boolean;
+  manual: boolean;
+  /** Longitud neta (sin vanos) de todos los tramos activos, en metros. */
+  longitudNetaX: number;
+  longitudNetaY: number;
+  /** Longitud neta de los tramos que alcanzan el mínimo útil (1.2 m). */
+  longitudUtilX: number;
+  longitudUtilY: number;
+  tramosX: number;
+  tramosY: number;
+  tramosUtilesX: number;
+  tramosUtilesY: number;
+  /** Ancho total de vanos descontado en cada dirección, en metros. */
+  vanosX: number;
+  vanosY: number;
 }
 
 /**
  * Mapeo conservador desde la categoría del tablero al perfil E.030:
  * duro → S1 (no S0, para no asumir roca), intermedio → S2, blando → S3.
- * "manual" no dice perfil; se usa S2 y se declara como supuesto.
+ * "manual" no dice perfil; se usa S3 conservador y se declara como supuesto.
  */
-function perfilDeSuelo(suelo: TipoSuelo): PerfilSuelo {
+export function perfilDeSuelo(suelo: TipoSuelo): PerfilSuelo {
   if (suelo === 'duro') return 'S1';
-  if (suelo === 'blando') return 'S3';
-  return 'S2';
+  if (suelo === 'intermedio') return 'S2';
+  return 'S3';
+}
+
+function longitudNetaMuro(m: MuroDensidad): number {
+  if (typeof m.longitudNeta === 'number' && Number.isFinite(m.longitudNeta)) {
+    return Math.max(0, m.longitudNeta);
+  }
+  const vano = typeof m.vano === 'number' && Number.isFinite(m.vano) ? Math.max(0, m.vano) : 0;
+  return Math.max(0, m.longitud - vano);
 }
 
 export function calcularDensidadMuros(
@@ -50,13 +75,40 @@ export function calcularDensidadMuros(
   areaPlanta: number,
   muros: MuroDensidad[],
 ): DensidadMuros {
-  const murosUtiles = muros.filter(m => m.longitud >= MURO.longitudMinimaPortante - 1e-9);
-  const areaX = murosUtiles
-    .filter(m => m.dir === 'x')
-    .reduce((s, m) => s + m.longitud * m.espesor, 0);
-  const areaY = murosUtiles
-    .filter(m => m.dir === 'y')
-    .reduce((s, m) => s + m.longitud * m.espesor, 0);
+  const calcularEje = (dir: Direccion) => {
+    const delEje = muros.filter(m => m.dir === dir);
+    let longitudNeta = 0;
+    let longitudUtil = 0;
+    let areaUtil = 0;
+    let tramosUtiles = 0;
+    let vanos = 0;
+    for (const muro of delEje) {
+      const neta = longitudNetaMuro(muro);
+      const vano = typeof muro.vano === 'number' && Number.isFinite(muro.vano)
+        ? Math.max(0, muro.vano)
+        : Math.max(0, muro.longitud - neta);
+      longitudNeta += neta;
+      vanos += vano;
+      if (neta >= MURO.longitudMinimaPortante - 1e-9) {
+        longitudUtil += neta;
+        areaUtil += neta * muro.espesor;
+        tramosUtiles += 1;
+      }
+    }
+    return {
+      longitudNeta,
+      longitudUtil,
+      areaUtil,
+      tramos: delEje.length,
+      tramosUtiles,
+      vanos,
+    };
+  };
+
+  const ejeX = calcularEje('x');
+  const ejeY = calcularEje('y');
+  const areaX = ejeX.areaUtil;
+  const areaY = ejeY.areaUtil;
 
   const perfil = perfilDeSuelo(datos.suelo);
   const z = SISMO.zonaZ.find(f => f.zona === Number(datos.zonaSismica))?.z ?? 0;
@@ -85,5 +137,16 @@ export function calcularDensidadMuros(
     perfil,
     cumple,
     cerca,
+    manual: datos.suelo === 'manual',
+    longitudNetaX: ejeX.longitudNeta,
+    longitudNetaY: ejeY.longitudNeta,
+    longitudUtilX: ejeX.longitudUtil,
+    longitudUtilY: ejeY.longitudUtil,
+    tramosX: ejeX.tramos,
+    tramosY: ejeY.tramos,
+    tramosUtilesX: ejeX.tramosUtiles,
+    tramosUtilesY: ejeY.tramosUtiles,
+    vanosX: ejeX.vanos,
+    vanosY: ejeY.vanos,
   };
 }
