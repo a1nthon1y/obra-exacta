@@ -31,6 +31,9 @@ interface Props {
   onAbrirEdificio: () => void;
   onIrMiObra: () => void;
   onAbrirCalculadora: (id: EtapaId, precarga: PrecargaCalculadora) => void;
+  /** Borrador recibido al saltar desde el wizard para no perder lo escrito. */
+  borradorInicial?: BorradorCasa;
+  onBorradorInicialAplicado?: () => void;
 }
 
 type Vista = '2d' | '3d';
@@ -48,22 +51,33 @@ export const ModeloCasa: React.FC<Props> = ({
   onAbrirEdificio,
   onIrMiObra,
   onAbrirCalculadora,
+  borradorInicial,
+  onBorradorInicialAplicado,
 }) => {
   const casaGuardada = useObraStore(s => s.casa);
   const setCasa = useObraStore(s => s.setCasa);
   const setContexto = useObraStore(s => s.setContexto);
   const reemplazarPartidasModelo = useObraStore(s => s.reemplazarPartidasModelo);
 
-  const [borrador, setBorrador] = useState<BorradorCasa>(() => aBorrador(casaGuardada));
+  const [borrador, setBorrador] = useState<BorradorCasa>(
+    () => borradorInicial ?? aBorrador(casaGuardada),
+  );
   const [vista, setVista] = useState<Vista>('2d');
   const [metradoAgregado, setMetradoAgregado] = useState(false);
   const [seleccion, setSeleccion] = useState<SeleccionElemento | null>(null);
   const fichaRef = useRef<HTMLDivElement | null>(null);
 
+  useEffect(() => {
+    if (borradorInicial) onBorradorInicialAplicado?.();
+    // Solo al montar: el borrador inicial se consume una vez.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const parseo = useMemo(() => desdeBorrador(borrador), [borrador]);
   // Mientras el usuario borra un campo, el visor conserva el último modelo
   // válido para no desaparecer. El tablero muestra el error para corregirlo.
   const datos = parseo.datos ?? casaGuardada;
+  const modeloDesactualizado = parseo.datos === undefined;
 
   const { modelo, resultado, errorModelo } = useMemo(() => {
     try {
@@ -81,6 +95,12 @@ export const ModeloCasa: React.FC<Props> = ({
       };
     }
   }, [datos]);
+
+  // Si el modelo cambia, el metrado que vive en Mi obra queda obsoleto: hay
+  // que volver a agregarlo para actualizar las partidas.
+  useEffect(() => {
+    setMetradoAgregado(false);
+  }, [modelo, resultado]);
 
   const metrado = useMemo(() => {
     if (!modelo || !resultado) return null;
@@ -128,18 +148,31 @@ export const ModeloCasa: React.FC<Props> = ({
     if (parseado.datos) setCasa(parseado.datos);
   }
 
+  function confirmarReemplazo(mensaje: string): boolean {
+    if (typeof window === 'undefined' || typeof window.confirm !== 'function') return true;
+    return window.confirm(mensaje);
+  }
+
   function cargarEjemplo() {
+    if (!confirmarReemplazo(
+      'Esto reemplazará tus datos actuales por una casa de ejemplo de 2 pisos. ¿Continuar?',
+    )) return;
     setBorrador(aBorrador(CASA_EJEMPLO));
     setCasa(CASA_EJEMPLO);
+    setMetradoAgregado(false);
   }
 
   function restablecer() {
+    if (!confirmarReemplazo(
+      'Esto reemplazará tus medidas, muros, vanos y suelo por los datos iniciales. ¿Continuar?',
+    )) return;
     setBorrador(aBorrador(DATOS_CASA_INICIAL));
     setCasa(DATOS_CASA_INICIAL);
+    setMetradoAgregado(false);
   }
 
   function agregarMetrado() {
-    if (!metrado) return;
+    if (!metrado || modeloDesactualizado) return;
     const ahora = Date.now();
     reemplazarPartidasModelo(metrado.partidas.map((partida, indice) => ({
       id: `modelo-${partida.id}`,
@@ -152,7 +185,7 @@ export const ModeloCasa: React.FC<Props> = ({
   }
 
   function descargarPdfMetrado() {
-    if (!metrado || !resultado) return;
+    if (!metrado || !resultado || modeloDesactualizado) return;
     let totalTramosMuro = catalogo.length;
     try {
       totalTramosMuro = catalogoMuros(datos).length;
@@ -250,6 +283,19 @@ export const ModeloCasa: React.FC<Props> = ({
           El plano 2D, el volumen 3D y el metrado salen del mismo modelo. Las cantidades se
           convierten en partidas que puedes llevar a Mi obra.
         </div>
+        {modelo && resultado && (
+          <div className="modelo-atajo-metrado">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => {
+                document.getElementById('modelo-metrado')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+            >
+              ⬇️ Ir al metrado y PDF
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="modelo-grid">
@@ -265,6 +311,18 @@ export const ModeloCasa: React.FC<Props> = ({
         </div>
 
         <div className="modelo-col modelo-col-visual">
+          {modelo && resultado && modeloDesactualizado && (
+            <div className="aviso warn modelo-desactualizado" role="status">
+              <span className="aviso-icon">⏳</span>
+              <div>
+                <strong>Estás viendo el último modelo válido.</strong>
+                <div style={{ marginTop: 3 }}>
+                  Corrige los datos marcados en el tablero para recalcular el plano, el resumen y
+                  el metrado. El metrado y el PDF quedan en pausa hasta que el modelo esté al día.
+                </div>
+              </div>
+            </div>
+          )}
           {modelo && resultado ? (
             <ViewerShell
               icon="🏗️"
@@ -277,7 +335,6 @@ export const ModeloCasa: React.FC<Props> = ({
               onTab={id => setVista(id as Vista)}
               badges={[
                 { id: 'sello', icon: '⚠️', label: 'Sello', value: 'ORIENTATIVO', tone: 'amber' },
-                { id: 'reglas', icon: '📐', label: 'Reglas', value: resultado.reglasVersion },
               ]}
             >
               {vista === '2d'
@@ -350,20 +407,23 @@ export const ModeloCasa: React.FC<Props> = ({
         </div>
       </div>
 
-      {modelo && resultado && (
-        <ModeloWhatIf datos={modelo.datos} resultado={resultado} />
+      {metrado && resultado && (
+        <div id="modelo-metrado">
+          <ModeloMetrado
+            datos={datos}
+            resultado={resultado}
+            metrado={metrado}
+            agregado={metradoAgregado}
+            desactualizado={modeloDesactualizado}
+            onAgregar={agregarMetrado}
+            onVerObra={onIrMiObra}
+            onDescargarPdf={descargarPdfMetrado}
+          />
+        </div>
       )}
 
-      {metrado && resultado && (
-        <ModeloMetrado
-          datos={datos}
-          resultado={resultado}
-          metrado={metrado}
-          agregado={metradoAgregado}
-          onAgregar={agregarMetrado}
-          onVerObra={onIrMiObra}
-          onDescargarPdf={descargarPdfMetrado}
-        />
+      {modelo && resultado && (
+        <ModeloWhatIf datos={modelo.datos} resultado={resultado} />
       )}
     </div>
   );

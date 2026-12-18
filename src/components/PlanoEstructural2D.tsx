@@ -1,4 +1,5 @@
 import React from 'react';
+import { segmentosSolidoMuro } from '../engine/modelo/geometria';
 import type { ModeloEstructural, ResultadoModelo } from '../engine/modelo';
 import type { SeleccionElemento, TipoElementoModelo } from './fichaModelo';
 
@@ -180,7 +181,7 @@ export const PlanoEstructural2D: React.FC<Props> = ({
 
           return (
             <g key={pano.id} {...clic('losa', pano.id)}>
-              <title>Losa {pano.id}</title>
+              <title>{`Losa ${pano.id}`}</title>
               <rect
                 x={px(pano.x0)} y={py(pano.y1)}
                 width={anchoPx} height={altoPx}
@@ -257,18 +258,34 @@ export const PlanoEstructural2D: React.FC<Props> = ({
           );
         })}
 
-        {/* Muros: se dibujan antes de las vigas para que la solera quede encima */}
+        {/* Muros: se dibujan antes de las vigas para que la solera quede encima.
+            Los vanos declarados se dibujan como huecos reales en el tramo. */}
         {modelo.elementos.muros.map(muro => (
-          <line
-            key={muro.id}
-            {...clic('muro', muro.id)}
-            x1={px(muro.x0)} y1={py(muro.y0)}
-            x2={px(muro.x1)} y2={py(muro.y1)}
-            stroke={activo('muro', muro.id) ? '#fbbf24' : '#f472b6'}
-            strokeWidth={Math.max(2.4, muro.espesor * escala)}
-            strokeOpacity={activo('muro', muro.id) ? 0.95 : 0.5}
-            strokeLinecap="square"
-          />
+          <React.Fragment key={muro.id}>
+            {segmentosSolidoMuro(muro).map((segmento, indice) => (
+              <line
+                key={`${muro.id}-${indice}`}
+                {...clic('muro', muro.id)}
+                x1={px(segmento.x0)} y1={py(segmento.y0)}
+                x2={px(segmento.x1)} y2={py(segmento.y1)}
+                stroke={activo('muro', muro.id) ? '#fbbf24' : '#f472b6'}
+                strokeWidth={Math.max(2.4, muro.espesor * escala)}
+                strokeOpacity={activo('muro', muro.id) ? 0.95 : 0.5}
+                strokeLinecap="butt"
+              />
+            ))}
+            {muro.vano > 0 && (
+              <line
+                x1={px(muro.x0)} y1={py(muro.y0)}
+                x2={px(muro.x1)} y2={py(muro.y1)}
+                stroke="#f472b6"
+                strokeWidth={0.8}
+                strokeDasharray="3 4"
+                strokeOpacity={0.45}
+                pointerEvents="none"
+              />
+            )}
+          </React.Fragment>
         ))}
 
         {/* Vigas */}

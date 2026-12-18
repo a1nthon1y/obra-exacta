@@ -24,7 +24,9 @@ export const CalcMuros: React.FC<{ onBack: () => void; precarga?: PrecargaCalcul
   const pre = precarga?.etapa === 'muros' ? precarga.valores : null;
   const [largo, setLargo]       = useState(() => (pre ? String(pre.largo) : ''));
   const [alto, setAlto]         = useState(() => (pre ? String(pre.alto) : ''));
-  const [descontarVanos, setDescontarVanos] = useState(false);
+  const [descontarVanos, setDescontarVanos] = useState(
+    () => !!(pre && typeof pre.aberturas === 'number' && pre.aberturas > 0),
+  );
   const [puertas, setPuertas]   = useState('0');
   const [altoP, setAltoP]       = useState('2.10');
   const [anchoP, setAnchoP]     = useState('0.90');
@@ -94,13 +96,22 @@ export const CalcMuros: React.FC<{ onBack: () => void; precarga?: PrecargaCalcul
 
   const numPuertasEfectivo = descontarVanos ? (Number(puertas) || 0) : 0;
   const numVentanasEfectivo = descontarVanos ? (Number(ventanas) || 0) : 0;
+  const aberturasModelo = pre && typeof pre.aberturas === 'number' && pre.aberturas > 0
+    ? pre.aberturas
+    : 0;
+  const usaVanosModelo = descontarVanos
+    && aberturasModelo > 0
+    && numPuertasEfectivo <= 0
+    && numVentanasEfectivo <= 0;
+  const areaVanosM2 = usaVanosModelo
+    ? aberturasModelo
+    : numPuertasEfectivo * (Number(altoP) || 0) * (Number(anchoP) || 0)
+      + numVentanasEfectivo * (Number(altoV) || 0) * (Number(anchoV) || 0);
 
   function calcular_() {
     setError(''); setResultado(null);
-    const aberturas = numPuertasEfectivo * Number(altoP) * Number(anchoP)
-                    + numVentanasEfectivo * Number(altoV) * Number(anchoV);
     const r = calcular('muros', {
-      largo: Number(largo), alto: Number(alto), aberturas,
+      largo: Number(largo), alto: Number(alto), aberturas: areaVanosM2,
       aparejo, ladrillo, lb: Number(lb), ab: Number(ab), hb: Number(hb),
       junta: Number(junta), desL: Number(desL), desM: Number(desM),
       mezcla: Number(mezcla), uso,
@@ -114,8 +125,6 @@ export const CalcMuros: React.FC<{ onBack: () => void; precarga?: PrecargaCalcul
   // Espesor y Esbeltez para advertencias tempranas
   const eMuroCm = aparejo === 'soga' ? Number(ab) || 13 : aparejo === 'cabeza' ? Number(lb) || 24 : Number(hb) || 9;
   const esbeltezNum = (Number(alto) > 0 && eMuroCm > 0) ? (Number(alto) / (eMuroCm / 100)) : 0;
-  const areaVanosM2 = numPuertasEfectivo * (Number(altoP) || 0) * (Number(anchoP) || 0)
-                    + numVentanasEfectivo * (Number(altoV) || 0) * (Number(anchoV) || 0);
 
   return (
     <div className="page">
@@ -335,6 +344,13 @@ export const CalcMuros: React.FC<{ onBack: () => void; precarga?: PrecargaCalcul
 
         {descontarVanos && (
           <div style={{ marginBottom: 14, padding: '12px', background: 'var(--c-surface2)', borderRadius: 'var(--radius-sm)', border: '1.5px solid var(--c-border)' }}>
+            {aberturasModelo > 0 && (
+              <div className="form-hint" style={{ marginBottom: 10 }}>
+                {usaVanosModelo
+                  ? `Del modelo: este muro trae ${aberturasModelo.toFixed(2)} m² de vanos declarados (ancho × altura asumida de 2.1 m). Se descuentan automáticamente; si agregas puertas o ventanas abajo, reemplazan ese valor.`
+                  : `Este muro trae ${aberturasModelo.toFixed(2)} m² de vanos en el modelo, pero ingresaste puertas o ventanas manuales: se usa tu valor manual. Ponlas en 0 para volver al vano del modelo.`}
+              </div>
+            )}
             {/* Puertas */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
               <label id="muro-puertas-label" style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--c-muted)', margin: 0 }}>

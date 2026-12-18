@@ -82,6 +82,7 @@ export const CARGA = {
   vivaVivienda: regla<number>('carga.vivaVivienda'),
   vivaEscalera: regla<number>('carga.vivaEscalera'),
   vivaAzotea: regla<number>('carga.vivaAzotea'),
+  vivaAzoteaAccesible: regla<number>('carga.vivaAzoteaAccesible'),
   mayoracionMuerta: regla<number>('carga.mayoracionMuerta'),
   mayoracionViva: regla<number>('carga.mayoracionViva'),
   mayoracionZapata: regla<number>('carga.mayoracionZapata'),
@@ -109,6 +110,10 @@ export const VIGA = {
   hMinimaConfinada: regla<number>('viga.hMinimaConfinada'),
   hMinimaPorticos: regla<number>('viga.hMinimaPorticos'),
   divisorDeflexionConfinada: regla<number>('viga.divisorDeflexionConfinada'),
+  reaccionExterior2Tramos: regla<number>('viga.reaccionExterior2Tramos'),
+  reaccionInterior2Tramos: regla<number>('viga.reaccionInterior2Tramos'),
+  reaccionExterior3MasTramos: regla<number>('viga.reaccionExterior3MasTramos'),
+  reaccionInterior3MasTramos: regla<number>('viga.reaccionInterior3MasTramos'),
   divisorDeflexionPorticos: regla<number>('viga.divisorDeflexionPorticos'),
   luzMaximaConfinada: regla<number>('viga.luzMaximaConfinada'),
   luzMaximaPorticos: regla<number>('viga.luzMaximaPorticos'),
@@ -143,6 +148,9 @@ export const MURO = {
   densidadMinimaDenominador: regla<number>('muro.densidadMinimaDenominador'),
   longitudMinimaPortante: regla<number>('muro.longitudMinimaPortante'),
   densidadAviso: regla<number>('muro.densidadAviso'),
+  altoVanoAsumido: regla<number>('muro.altoVanoAsumido'),
+  anchoVanoAviso: regla<number>('muro.anchoVanoAviso'),
+  fraccionVanoAviso: regla<number>('muro.fraccionVanoAviso'),
 } as const;
 
 export const SISMO = {

@@ -9,6 +9,12 @@
 > **Cómo se usó:** como referencia técnica y contraste con nuestro
 > predimensionado. No se copiaron valores sin verificarlos contra el RNE.
 
+> **Estado vigente (18/12/2026):** reglas `2026.12-f0.5`. El producto mantiene
+> **Casa 1–2 pisos** como envolvente de predimensionado orientativo y
+> **Edificio 3–5 pisos** solo como metrado por piso con planos (sin sugerencias
+> estructurales automáticas). Este informe describe una vivienda de 4 niveles:
+> sirve de contraste, no de fuente para extender el predimensionado a 3–5 pisos.
+
 ---
 
 ## 1. Resumen técnico del informe
@@ -132,16 +138,25 @@ cimientos y carga total.
 1. **Validar la tabla de E.020 con un ingeniero** y decidir si 22 cm es
    suficiente para 5.25 m o si conviene subir a 25 cm en el límite de la tabla.
 2. **Validar la densidad de muros E.070:** la fórmula 19.2b ya está
-   implementada, pero falta confirmar el mapeo suelo→perfil E.030, el denominador
-   56 (E.070 2006) vs. 60 (propuesta 2021) y el descuento de vanos. E.070 no
-   tiene una “Tabla 2” de densidades; su Tabla 2 es de limitaciones de la unidad.
-3. **Cerrar F4:** clic en 3D, precarga exacta por elemento y “¿qué cambia si…?”.
+   implementada y descuenta la longitud neta de vanos, pero falta confirmar con
+   un ingeniero el mapeo suelo→perfil E.030 (manual = S3 conservador), el
+   denominador 56 (E.070 2006) vs. 60 (propuesta 2021) y el criterio de vanos.
+   E.070 no tiene una “Tabla 2” de densidades; su Tabla 2 es de limitaciones de
+   la unidad.
+3. **Validar con un ingeniero las reglas f0.5:** solera sobre muro por E.070
+   Art. 20.4 (h ≥ losa adyacente y mínimo 20 cm), tramo abierto h ≥ L/12,
+   reacciones 0.375/0.625 (2 tramos) y 0.42/0.58 (3+), azotea accesible
+   200 kg/m² e incremento de escalera en el balance global.
+4. **F4 ya está cerrado** (clic en 3D, precarga exacta por elemento y “¿qué
+   cambia si…?”). Queda pendiente la validación profesional/legal y las pruebas
+   en teléfono real/offline.
 
 ### Ya aplicado a partir del informe
 
 - **Densidad de muros E.070 19.2b:** `ΣL·t/Ap ≥ Z·U·S·N/56`, con `Z`, `U` y `S`
-  de E.030 2018, solo muros de `L ≥ 1.2 m`, y estados `ok`, `warn` (90–100 % del
-  mínimo) y `bad`. Un `bad` deriva a ingeniero. Versión `2026.12-f0.3`.
+  de E.030 2018, solo muros de `L ≥ 1.2 m` neta, y estados `ok`, `warn` (90–100 %
+  del mínimo) y `bad`. Un `bad` deriva a ingeniero. Versión `2026.12-f0.3`;
+  desde `2026.12-f0.5` descuenta vanos y usa perfil S1/S2/S3 (manual = S3).
 - **Aviso de deflexión:** una losa de 22 cm con luz > 5.0 m queda en `warn`
   (no bloquea). El texto recuerda que E.060 pediría ~L/20 para losa simplemente
   apoyada y que el informe usa 25 cm. Reglas `losa.avisoDeflexionEspesor` y
@@ -152,6 +167,12 @@ cimientos y carga total.
 - **Brief para el ingeniero:** incluye el desglose y un checklist de
   estructuración, losa/deflexión, vigas, columnas, muros E.070,
   cimentación/E.050, sismo E.030 y refuerzo.
+- **Cierre f0.5 (18/12/2026):** solera sobre muro regida por E.070 Art. 20.4
+  (no L/16), tramos abiertos L/12, reacciones de vigas continuas por número de
+  tramos, azotea accesible con 200 kg/m², incremento de escalera sumado una sola
+  vez al balance, muros omitibles con vanos netos y pruebas de regresión. La UI
+  bloquea metrado/PDF si el borrador es inválido y muestra el último modelo
+  válido con aviso.
 
 ---
 

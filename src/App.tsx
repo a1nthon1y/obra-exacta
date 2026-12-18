@@ -14,6 +14,7 @@ import { ModeloWizard }  from './pages/ModeloWizard';
 import { ETAPAS, getEtapa } from './config/etapas';
 import type { EtapaId } from './config/etapas';
 import type { PrecargaCalculadora } from './engine/modelo/precarga';
+import type { BorradorCasa } from './components/modeloVista';
 
 type Tab = 'inicio' | 'obra';
 type Calc = EtapaId | null;
@@ -62,6 +63,7 @@ export default function App() {
   const [enEdificio, setEnEdificio] = useState(false);
   const [enModelo, setEnModelo] = useState(false);
   const [wizardCasa, setWizardCasa] = useState(false);
+  const [borradorPendiente, setBorradorPendiente] = useState<BorradorCasa | null>(null);
   const [precarga, setPrecarga] = useState<PrecargaCalculadora | null>(null);
   const [calcDesdeModelo, setCalcDesdeModelo] = useState(false);
   const [modoObra, setModoObra] = useState(() => {
@@ -268,13 +270,16 @@ export default function App() {
                 setWizardCasa(false);
               }}
               onCancel={volverInicio}
-              onAbrirTablero={(datos) => {
+              onAbrirTablero={(datos, borrador) => {
                 if (datos) setCasa(datos);
+                setBorradorPendiente(borrador ?? null);
                 setWizardCasa(false);
               }}
             />
           ) : (
             <ModeloCasa
+              borradorInicial={borradorPendiente ?? undefined}
+              onBorradorInicialAplicado={() => setBorradorPendiente(null)}
               onBack={() => { setEnModelo(false); setWizardCasa(false); }}
               onIrCalculadoras={() => { setEnModelo(false); setWizardCasa(false); setTab('inicio'); setCalc(null); }}
               onAbrirEdificio={() => {
@@ -358,11 +363,11 @@ export default function App() {
                     setTab('inicio');
                   }}
                 >
-                  Prefiero el tablero completo
+                  Prefiero llenar el tablero completo
                 </button>
               </div>
               <div className="form-hint">
-                Tres pasos rápidos o el tablero completo. Para 3+ pisos, plantas irregulares o
+                Cuatro pasos rápidos o el tablero completo. Para 3+ pisos, plantas irregulares o
                 pórticos, el modelo deriva a un ingeniero.
               </div>
             </div>

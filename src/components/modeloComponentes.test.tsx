@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { DATOS_CASA_INICIAL } from '../config/casa';
-import { crearModelo } from '../engine/modelo/geometria';
+import { catalogoMuros, crearModelo } from '../engine/modelo/geometria';
 import { metrarModelo } from '../engine/modelo/metrar';
 import { predimensionarModelo } from '../engine/modelo/predimensionar';
 import { ModeloIsometrico3D } from './ModeloIsometrico3D';
@@ -12,6 +12,7 @@ import { ModeloFicha } from './ModeloFicha';
 import { ModeloWhatIf } from './ModeloWhatIf';
 import { fichaElemento } from './fichaModelo';
 import { ModeloWizard } from '../pages/ModeloWizard';
+import { EditorMuros } from './EditorMuros';
 
 function ejemplo() {
   const modelo = crearModelo({
@@ -96,7 +97,7 @@ describe('vistas del modelo de casa', () => {
 
     expect(html).toContain('Medidas que salen del modelo');
     expect(html).toContain('Densidad de muros');
-    expect(html).toContain('Chequeos internos');
+    expect(html).toContain('Revisión del modelo');
     expect(html).toContain('ORIENTATIVO');
     expect(html).toContain('Copiar datos para mi ingeniero');
   });
@@ -125,6 +126,44 @@ describe('vistas del modelo de casa', () => {
     expect(html).not.toContain('NaN');
   });
 
+  it('pausa el metrado y el PDF cuando el modelo está desactualizado', () => {
+    const { modelo, resultado } = ejemplo();
+    const metrado = metrarModelo(modelo, resultado);
+    const html = renderToStaticMarkup(
+      <ModeloMetrado
+        datos={modelo.datos}
+        resultado={resultado}
+        metrado={metrado}
+        agregado={false}
+        desactualizado
+        onAgregar={() => {}}
+        onVerObra={() => {}}
+        onDescargarPdf={() => {}}
+      />,
+    );
+
+    expect(html).toContain('Metrado del último modelo válido');
+    expect(html).toContain('disabled=""');
+  });
+
+  it('dibuja el croquis del editor de muros con tramos activos e inactivos', () => {
+    const catalogo = catalogoMuros(DATOS_CASA_INICIAL);
+    const html = renderToStaticMarkup(
+      <EditorMuros
+        catalogo={catalogo}
+        omitidos={[catalogo[0].vigaId]}
+        vanos={{}}
+        sistema="confinada"
+        onCambio={() => {}}
+      />,
+    );
+
+    expect(html).toContain('editor-muros-croquis');
+    expect(html).toContain('tramo-activo');
+    expect(html).toContain('tramo-inactivo');
+    expect(html).not.toContain('NaN');
+  });
+
   it('renderiza la ficha del elemento seleccionado', () => {
     const { modelo, resultado } = ejemplo();
     const ficha = fichaElemento(modelo, resultado, {
@@ -142,13 +181,13 @@ describe('vistas del modelo de casa', () => {
       />,
     );
 
-    expect(html).toContain('Viga');
+    expect(html).toContain('Solera de confinamiento');
     expect(html).toContain('Abrir calculadora de vigas');
     expect(html).toContain('Regla aplicada');
     expect(html).not.toContain('NaN');
   });
 
-  it('renderiza el wizard de entrada con sus tres pasos', () => {
+  it('renderiza el wizard de entrada con sus cuatro pasos', () => {
     const html = renderToStaticMarkup(
       <ModeloWizard
         casaInicial={DATOS_CASA_INICIAL}
@@ -159,7 +198,7 @@ describe('vistas del modelo de casa', () => {
     );
 
     expect(html).toContain('Predimensiona mi casa');
-    expect(html).toContain('Paso 1 de 3');
+    expect(html).toContain('Paso 1 de 4');
     expect(html).toContain('Tu casa');
     expect(html).toContain('Continuar');
     expect(html).toContain('Prefiero llenar el tablero completo');

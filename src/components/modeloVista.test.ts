@@ -63,11 +63,11 @@ describe('resumen del modelo', () => {
 
     expect(porId.get('losas')?.valor).toContain('17 cm');
     expect(porId.get('losas')?.cantidad).toBe('4 paños');
-    expect(porId.get('vigas')?.valor).toContain('13×25');
-    expect(porId.get('vigas')?.cantidad).toBe('12 vigas');
+    expect(porId.get('vigas')?.valor).toContain('13×20');
+    expect(porId.get('vigas')?.cantidad).toBe('12 vigas · 12 soleras');
     expect(porId.get('columnas')?.valor).toContain('13×25');
     expect(porId.get('columnas')?.cantidad).toBe('9 columnas');
-    expect(porId.get('muros')?.cantidad).toBe('12 muros');
+    expect(porId.get('muros')?.cantidad).toBe('12 muros · 48.0 m netos');
     expect(porId.get('cimientos')?.valor).toContain('corrido');
   });
 

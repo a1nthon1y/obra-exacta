@@ -86,12 +86,14 @@ export function fichaElemento(
     const pred = resultado.vigas.find(v => v.vigaId === seleccion.id);
     const viga = modelo.elementos.vigas.find(v => v.id === seleccion.id);
     if (!pred || !viga) return null;
+    const esSolera = pred.tipo === 'solera';
     return {
       tipo: 'viga',
       id: pred.vigaId,
-      titulo: 'Viga',
-      subtitulo: `${viga.id} · corre en ${viga.dir.toUpperCase()} entre ejes`,
+      titulo: esSolera ? 'Solera de confinamiento' : 'Viga',
+      subtitulo: `${viga.id} · corre en ${viga.dir.toUpperCase()} entre ejes · ${esSolera ? 'sobre muro' : 'flexural / pórtico'}`,
       filas: [
+        { etiqueta: 'Tipo', valor: esSolera ? 'Solera sobre muro (E.070)' : 'Viga flexural / pórtico' },
         { etiqueta: 'Sección', valor: `${pred.b} × ${pred.h} cm` },
         { etiqueta: 'Luz libre', valor: `${pred.luz.toFixed(2)} m` },
         { etiqueta: 'Ancho tributario', valor: `${pred.bTributaria.toFixed(2)} m` },
@@ -138,7 +140,9 @@ export function fichaElemento(
       titulo: 'Muro de albañilería',
       subtitulo: `${pred.muroId} · ${pred.dir.toUpperCase()}`,
       filas: [
-        { etiqueta: 'Longitud', valor: `${pred.longitud.toFixed(2)} m` },
+        { etiqueta: 'Longitud total', valor: `${pred.longitud.toFixed(2)} m` },
+        { etiqueta: 'Vano total', valor: `${(pred.vano ?? 0).toFixed(2)} m` },
+        { etiqueta: 'Longitud neta', valor: `${(pred.longitudNeta ?? pred.longitud).toFixed(2)} m` },
         { etiqueta: 'Altura libre', valor: `${pred.altura.toFixed(2)} m` },
         { etiqueta: 'Espesor', valor: `${(pred.espesor * 100).toFixed(0)} cm` },
         { etiqueta: 'Esbeltez H/e', valor: pred.esbeltez.toFixed(1) },

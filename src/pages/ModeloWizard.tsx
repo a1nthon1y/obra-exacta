@@ -15,7 +15,7 @@ interface Props {
   casaInicial: DatosCasa;
   onComplete: (datos: DatosCasa) => void;
   onCancel: () => void;
-  onAbrirTablero: (datos?: DatosCasa) => void;
+  onAbrirTablero: (datos?: DatosCasa, borrador?: BorradorCasa) => void;
 }
 
 const PASOS = ['Tu casa', 'Las medidas', 'Muros y azotea', 'Suelo y material'] as const;
@@ -74,14 +74,10 @@ export const ModeloWizard: React.FC<Props> = ({
     zonaSismica: '2',
     fc: '210',
   }), [borrador]);
-  const medidasValidas = useMemo(
-    () => desdeBorrador(sinSueloNiMuros).datos !== undefined,
-    [sinSueloNiMuros],
-  );
-  const murosValidos = useMemo(
-    () => desdeBorrador(sinSuelo).datos !== undefined,
-    [sinSuelo],
-  );
+  const parseoSinMuros = useMemo(() => desdeBorrador(sinSueloNiMuros), [sinSueloNiMuros]);
+  const parseoSinSuelo = useMemo(() => desdeBorrador(sinSuelo), [sinSuelo]);
+  const medidasValidas = parseoSinMuros.datos !== undefined;
+  const murosValidos = parseoSinSuelo.datos !== undefined;
   const pasoValido = paso === 0
     ? true
     : paso === 1
@@ -89,6 +85,15 @@ export const ModeloWizard: React.FC<Props> = ({
       : paso === 2
         ? murosValidos
         : parseo.datos !== undefined;
+  // Cada paso muestra solo los errores que le corresponden; los de suelo o
+  // muros no aparecen antes de tiempo en pasos anteriores.
+  const erroresVisibles = paso === 0
+    ? []
+    : paso === 1
+      ? parseoSinMuros.errores
+      : paso === 2
+        ? parseoSinSuelo.errores
+        : parseo.errores;
 
   function cambiar(cambio: Partial<BorradorCasa>) {
     setBorrador(actual => {
@@ -125,6 +130,9 @@ export const ModeloWizard: React.FC<Props> = ({
       </div>
 
       <div className="sugerir-card modelo-wizard-card">
+        <div className="modelo-wizard-paso-actual" aria-live="polite">
+          Paso {paso + 1} de {PASOS.length} · {PASOS[paso]}
+        </div>
         <div
           className="modelo-wizard-progreso"
           role="group"
@@ -261,6 +269,9 @@ export const ModeloWizard: React.FC<Props> = ({
                 />
               </div>
             </div>
+            <div className="form-hint" style={{ marginTop: 8 }}>
+              Los paños son los espacios entre ejes: 2 en X y 2 en Y dividen la planta en 4 paños iguales.
+            </div>
 
             <div className="campo">
               <label htmlFor="wiz-altura">Altura entre pisos <span className="unidad">(m)</span></label>
@@ -392,6 +403,10 @@ export const ModeloWizard: React.FC<Props> = ({
                 </select>
               </div>
             </div>
+            <div className="form-hint" style={{ marginTop: 8 }}>
+              Si no sabes tu zona sísmica, elige la más alta que conozcas para tu distrito
+              (más conservador). La app no hace análisis sísmico.
+            </div>
 
             {parseo.datos && (
               <div className="modelo-wizard-resumen">
@@ -407,13 +422,13 @@ export const ModeloWizard: React.FC<Props> = ({
           </div>
         )}
 
-        {parseo.errores.length > 0 && (
+        {erroresVisibles.length > 0 && (
           <div className="aviso bad modelo-validacion" role="alert">
             <span className="aviso-icon">⚠️</span>
             <div>
               <strong>Revisa estos datos:</strong>
               <ul>
-                {parseo.errores.map(error => <li key={error}>{error}</li>)}
+                {erroresVisibles.map(error => <li key={error}>{error}</li>)}
               </ul>
             </div>
           </div>
@@ -433,6 +448,7 @@ export const ModeloWizard: React.FC<Props> = ({
               className="btn-primary"
               onClick={() => setPaso(paso + 1)}
               disabled={!pasoValido}
+              aria-describedby={!pasoValido ? 'wiz-bloqueo' : undefined}
             >
               Continuar →
             </button>
@@ -442,16 +458,23 @@ export const ModeloWizard: React.FC<Props> = ({
               className="btn-primary"
               onClick={terminar}
               disabled={!pasoValido}
+              aria-describedby={!pasoValido ? 'wiz-bloqueo' : undefined}
             >
               Ver mi modelo →
             </button>
           )}
         </div>
 
+        {!pasoValido && (
+          <div id="wiz-bloqueo" className="modelo-wizard-bloqueo" role="status">
+            Completa o corrige los datos de este paso para continuar.
+          </div>
+        )}
+
         <button
           type="button"
           className="modelo-wizard-saltar"
-          onClick={() => onAbrirTablero(parseo.datos)}
+          onClick={() => onAbrirTablero(parseo.datos, borrador)}
         >
           Prefiero llenar el tablero completo
         </button>

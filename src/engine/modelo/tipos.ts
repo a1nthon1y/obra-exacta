@@ -17,6 +17,14 @@ export type PosicionColumna = 'esquina' | 'borde' | 'centro';
 export type TipoNivel = 'piso' | 'azotea';
 export type EstadoChequeo = 'ok' | 'warn' | 'bad' | 'info';
 
+/** Muros apagados y vanos declarados por el usuario, indexados por viga. */
+export interface MurosDatosCasa {
+  /** IDs de viga (VX-... / VY-...) cuyo muro no existe en ese tramo. */
+  omitidos?: string[];
+  /** Ancho total de vanos en metros por ID de viga. */
+  vanos?: Record<string, number>;
+}
+
 /** Datos que el usuario escribe una vez para generar el modelo. */
 export interface DatosCasa {
   nombre: string;
@@ -36,6 +44,10 @@ export interface DatosCasa {
   /** Ejes personalizados en metros; si no se envían, se reparten iguales. */
   ejesX?: number[];
   ejesY?: number[];
+  /** Configuración opcional de muros; ausente equivale a todos activos y sin vanos. */
+  muros?: MurosDatosCasa;
+  /** Azotea accesible o terraza: sobrecarga de uso 200 kg/m² (E.020). */
+  azoteaTransitable?: boolean;
 }
 
 export interface EjeEstructural {
@@ -100,7 +112,9 @@ export interface MuroGeometria {
   y0: number;
   x1: number;
   y1: number;
-  longitud: number; // m
+  longitud: number; // m — longitud total del tramo
+  vano: number;     // m — suma de anchos de vanos en el tramo
+  longitudNeta: number; // m — longitud de albañilería = longitud - vano
   espesor: number;  // m
 }
 
@@ -168,6 +182,8 @@ export interface CargaVigaNivel {
   losaViva: number;    // kg/m
   pesoPropio: number;  // kg/m
   muro: number;        // kg/m — solo pórticos (infill sobre la viga)
+  escaleraMuerta: number; // kg/m — incremento por escalera sobre la losa
+  escaleraViva: number;   // kg/m
   muerta: number;      // kg/m
   viva: number;        // kg/m
   servicio: number;    // kg/m
@@ -183,6 +199,7 @@ export interface VigaPredimensionada {
   bTributaria: number; // m
   cargas: CargaVigaNivel[];
   cargaGobierno: CargaVigaNivel;
+  tipo: 'solera' | 'viga';
   regla: string;
 }
 
@@ -206,7 +223,9 @@ export interface MuroPredimensionado {
   muroId: string;
   vigaId: string;
   dir: Direccion;
-  longitud: number; // m
+  longitud: number; // m — longitud total del tramo
+  vano: number;     // m — ancho total de vanos
+  longitudNeta: number; // m — albañilería útil para densidad y peso
   espesor: number;  // m
   altura: number;   // m — altura libre bajo la viga
   esbeltez: number; // H/e
@@ -254,6 +273,8 @@ export interface ResumenNivel {
   losaMuerta: number;  // kg total del nivel
   losaViva: number;    // kg total del nivel
   losaServicio: number;
+  escaleraMuerta: number; // kg total del nivel — incremento sobre la losa
+  escaleraViva: number;
 }
 
 export interface ResumenCargas {
@@ -265,11 +286,14 @@ export interface ResumenCargas {
   cargaVigas: number;
   cargaMuros: number;
   cargaColumnas: number;
+  cargaEscaleraMuerta: number;
+  cargaEscaleraViva: number;
   cargaServicioTotal: number;
   cargaUltimaTotal: number;
   densidadMurosX: number; // %
   densidadMurosY: number; // %
   densidadMurosMinimaPct: number; // %
+  densidadMurosPerfil: string; // perfil E.030 asumido (S1/S2/S3)
 }
 
 export interface ResultadoModelo {

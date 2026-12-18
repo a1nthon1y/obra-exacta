@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { MuroCandidato } from '../engine/modelo/geometria';
 
 interface Props {
@@ -26,7 +26,10 @@ export const EditorMuros: React.FC<Props> = ({
   sistema = 'confinada',
 }) => {
   const omitidosSet = new Set(omitidos);
+  const [resaltado, setResaltado] = useState<string | null>(null);
   const activos = catalogo.filter(c => !omitidosSet.has(c.vigaId));
+  const maxX = Math.max(1, ...catalogo.map(c => Math.max(c.x0, c.x1)));
+  const maxY = Math.max(1, ...catalogo.map(c => Math.max(c.y0, c.y1)));
   const netoTotal = activos.reduce((total, c) => {
     const texto = String(vanos[c.vigaId] ?? '').trim();
     const valor = texto === '' ? 0 : Number(texto);
@@ -106,6 +109,40 @@ export const EditorMuros: React.FC<Props> = ({
         </span>
       </div>
 
+      <div className="editor-muros-croquis">
+        <svg
+          viewBox={`-0.35 -0.35 ${maxX + 0.7} ${maxY + 0.7}`}
+          role="img"
+          aria-label="Croquis de la planta: cada línea es un tramo de muro candidato; rosa si está activo y punteada si no hay muro"
+        >
+          <rect
+            x={0}
+            y={0}
+            width={maxX}
+            height={maxY}
+            className="editor-muros-croquis-borde"
+          />
+          {catalogo.map(c => {
+            const activo = !omitidosSet.has(c.vigaId);
+            const marcado = resaltado === c.vigaId;
+            return (
+              <line
+                key={c.vigaId}
+                x1={c.x0}
+                y1={maxY - c.y0}
+                x2={c.x1}
+                y2={maxY - c.y1}
+                className={`${activo ? 'tramo-activo' : 'tramo-inactivo'}${marcado ? ' resaltado' : ''}`}
+              />
+            );
+          })}
+        </svg>
+        <div className="form-hint editor-muros-croquis-nota">
+          Croquis esquemático de tu planta. Pasa el cursor o enfoca un tramo de la lista para
+          ubicarlo.
+        </div>
+      </div>
+
       {GRUPOS.map(grupo => {
         const items = catalogo
           .filter(c => c.dir === grupo.dir)
@@ -131,8 +168,12 @@ export const EditorMuros: React.FC<Props> = ({
 
                 return (
                   <div
-                    className={`editor-muro-item${activo ? '' : ' inactivo'}`}
+                    className={`editor-muro-item${activo ? '' : ' inactivo'}${resaltado === c.vigaId ? ' resaltado' : ''}`}
                     key={c.vigaId}
+                    onMouseEnter={() => setResaltado(c.vigaId)}
+                    onMouseLeave={() => setResaltado(actual => (actual === c.vigaId ? null : actual))}
+                    onFocus={() => setResaltado(c.vigaId)}
+                    onBlur={() => setResaltado(actual => (actual === c.vigaId ? null : actual))}
                   >
                     <label className="editor-muro-check" htmlFor={idCheck}>
                       <input
@@ -142,8 +183,8 @@ export const EditorMuros: React.FC<Props> = ({
                         onChange={e => toggle(c.vigaId, e.target.checked)}
                       />
                       <span>
-                        <b>{etiquetaMuro} {c.vigaId}</b>
-                        <small>{c.etiqueta} · tramo {c.longitud.toFixed(2)} m</small>
+                        <b>{etiquetaMuro} · {c.etiqueta}</b>
+                        <small>{c.vigaId} · tramo {c.longitud.toFixed(2)} m</small>
                       </span>
                     </label>
 

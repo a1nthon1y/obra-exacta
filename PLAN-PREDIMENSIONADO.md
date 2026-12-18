@@ -37,6 +37,24 @@ vistas de él.
 
 ---
 
+## 0.1 Alcance vigente (actualizado 18/12/2026)
+
+El producto tiene **dos modos explícitos** y una biblioteca común de calculadoras:
+
+| Modo | Qué hace | Límite |
+|---|---|---|
+| **Casa 1–2 pisos** (Modelo de mi casa) | Predimensionado orientativo de losa, vigas, columnas, muros, cimentación y escalera + plano 2D, 3D, metrado y PDF | 1–2 pisos, planta rectangular, ejes regulares; pórticos y casos fuera de envolvente derivan a ingeniero |
+| **Edificio 3–5 pisos** (Edificio) | **Solo metrado por piso con planos** aprobados por un ingeniero; organiza partidas, precios y avance | 3–5 pisos; **no** sugiere secciones, acero, densidad ni zapatas |
+
+La frontera de 1–2 pisos es una **decisión de seguridad y responsabilidad
+normativa**, no una funcionalidad faltante: desde 3 pisos el diseño exige
+análisis estructural (E.030/E.060/E.070) firmado por un ingeniero colegiado. Por
+eso no se extiende `DatosCasa.pisos` a 3–5 ni se inventan reglas automáticas
+para edificios. En modo Edificio, todas las calculadoras ocultan o desactivan
+“Sugiéreme la medida” y trabajan solo con medidas del plano.
+
+---
+
 ## 1. Diagnóstico: por qué el flujo por partes pierde el hilo
 
 ### 1.1 El camino de cargas
@@ -371,7 +389,8 @@ src/components/
 
 src/pages/
   ModeloCasa.tsx           página F2/F3/F4; tablero, vistas, ficha, what-if y metrado
-  ModeloWizard.tsx         entrada rápida en tres pasos (F4)
+  ModeloWizard.tsx         entrada guiada en cuatro pasos (F4)
+  EditorMuros.tsx          apagar tramos, declarar vanos y croquis (F0.5)
 ```
 
 Store: `casa: DatosCasa`, `setCasa`, `limpiarCasa`. El `ModeloEstructural` se
@@ -390,6 +409,7 @@ para evitar dos fuentes de verdad. El respaldo incluye `casa` de forma opcional
 | **F2** | 3D esquemático + plano 2D + tablero editable | 3 días | clic en elemento → ficha; editar → recalcula dependientes | ✅ 11/12/2026 (ficha 2D en F4) |
 | **F3** | Metrado desde el modelo + Mi obra + PDF con supuestos | 2 días | suma de partidas = metrado del modelo; sin duplicados | ✅ 11/12/2026 |
 | **F4** | Wizard, clic en 3D, precarga exacta, "¿qué cambia si…?", móvil, respaldo v2 | 2 días | flujo completo en 375 px y 1440 px | ✅ 14/12/2026 |
+| **F0.5** | Endurecimiento normativo y confianza: solera/viga flexural, reacciones por continuidad, escalera incremental en balance, azotea accesible 200 kg/m², perfil manual S3, densidad con vanos netos, muros omitidos, respaldo validado, UX de estados obsoletos/borrador | 1 día | 192 tests, tsc/oxlint/build verdes | ✅ 18/12/2026 |
 
 **Estado F2:** página `ModeloCasa` con tablero, plano 2D y volumen 3D SVG,
 resumen de medidas/chequeos, copia para ingeniero y botón para llevar la luz y
@@ -405,6 +425,16 @@ ingeniero, el botón primario es copiar los datos, no comprar. El PDF sale con
 supuestos y sin precios; el presupuesto se arma en Mi obra con los precios del
 usuario.
 
+**Estado F0.5 (18/12/2026):** el motor endureció las reglas de viga (solera sobre
+muro por E.070 Art. 20.4 y tramo abierto por L/12), reacciones de vigas continuas
+por número de tramos, incremento de escalera sumado al primer paño con balance
+propio, sobrecarga de azotea accesible (200 kg/m²), perfil de suelo manual S3
+conservador y densidad de muros con longitud neta de vanos. El tablero permite
+apagar tramos y declarar vanos; `geometria.ts` parte los muros en segmentos
+sólidos. La UI bloquea metrado/PDF cuando el borrador queda inválido, conserva el
+último modelo válido con aviso visible, preserva el borrador al saltar del wizard
+y pide confirmación en acciones destructivas. Reglas en `2026.12-f0.5`.
+
 **Estado F4:** cerrado el pendiente de F4. El plano 2D y el volumen 3D
 seleccionan losa, viga, columna, muro, cimiento o escalera y abren la misma
 `ModeloFicha` con medidas, regla y acceso a la calculadora experta. La ficha
@@ -415,17 +445,18 @@ correspondiente; columna y zapata abren en modo “medida”, todas muestran
 `localStorage`. `ModeloWhatIf` compara la casa actual con presets (piso extra,
 pórticos, suelo más blando, paño menos en X, planta 20 % más larga) usando el
 mismo motor y, si el escenario requiere ingeniero, muestra el motivo y copia su
-brief. `ModeloWizard` ofrece la entrada en tres pasos y escribe `casa` antes de
-abrir el tablero; el deep-link `#casa` sigue entrando directo. Respaldos v2 y
-móvil quedaron cubiertos en entregas previas.
+brief. `ModeloWizard` ofrece la entrada guiada en cuatro pasos y escribe `casa`
+antes de abrir el tablero; el deep-link `#casa` sigue entrando directo.
+Respaldos v2 y móvil quedaron cubiertos en entregas previas.
 
 **MVP recomendado (≈1 semana):** F0 + F1 + F2 + F3 con plano 2D, 3D básico,
 metrado orientativo y entrada guiada. Permite validar la idea con un ingeniero y
 con usuarios antes de invertir en la edición exacta por elemento.
 
 **Fuera de alcance por ahora:** plantas en L/T, voladizos, sótanos, muros de
-contención, losa en dos direcciones, edificios de 3–5 pisos (solo brief),
-importación de planos/CAD/BIM.
+contención, losa en dos direcciones, **predimensionado automático de edificios
+de 3–5 pisos** (esos solo se metran por piso con planos), importación de
+planos/CAD/BIM.
 
 ---
 
@@ -447,7 +478,7 @@ importación de planos/CAD/BIM.
 - **Ficha y wizard:** la ficha de cada tipo se arma sin `NaN`, abre la
   calculadora correcta (cimiento corrido vs zapata) y el wizard renderiza sus
   tres pasos y valida antes de escribir `casa`.
-- **Regresión:** los 165 tests actuales siguen pasando; las calculadoras
+- **Regresión:** los 192 tests actuales siguen pasando; las calculadoras
   actuales no cambian de comportamiento.
 
 ---

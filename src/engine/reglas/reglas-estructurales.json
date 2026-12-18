@@ -1,5 +1,5 @@
 {
-  "version": "2026.12-f0.4",
+  "version": "2026.12-f0.5",
   "estado": "borrador",
   "descripcion": "Matriz de reglas del predimensionado estructural. Cada regla declara su fuente y su estado. Ninguna regla esta validada por ingeniero todavia: la app debe mostrar el sello ORIENTATIVO.",
   "reglas": {
@@ -69,6 +69,13 @@
       "valor": 100,
       "unidad": "kg/m2",
       "fuente": "Sobrecarga de uso para azoteas no accesibles",
+      "norma": "RNE E.020, Tabla 1",
+      "estado": "por-validar"
+    },
+    "carga.vivaAzoteaAccesible": {
+      "valor": 200,
+      "unidad": "kg/m2",
+      "fuente": "Sobrecarga de uso para azoteas accesibles o terrazas de vivienda",
       "norma": "RNE E.020, Tabla 1",
       "estado": "por-validar"
     },
@@ -185,9 +192,10 @@
     "viga.hMinimaConfinada": {
       "valor": 20,
       "unidad": "cm",
-      "fuente": "Peralte minimo de solera de confinamiento",
-      "norma": "RNE E.070",
-      "estado": "por-validar"
+      "fuente": "Peralte minimo constructivo de solera de confinamiento; ademas la solera debe tener peralte >= espesor de la losa de techo",
+      "norma": "RNE E.070 Art. 20.4",
+      "estado": "por-validar",
+      "nota": "El peralte de solera no se predimensiona con L/16 ni L/12: gobierna el espesor de losa adyacente y el minimo constructivo de 20 cm."
     },
     "viga.hMinimaPorticos": {
       "valor": 40,
@@ -197,10 +205,39 @@
       "estado": "por-validar"
     },
     "viga.divisorDeflexionConfinada": {
-      "valor": 16,
+      "valor": 12,
       "unidad": "adimensional",
-      "fuente": "Peralte h >= L/16 para no superar la deflexion admisible",
+      "fuente": "Peralte h >= L/12 para viga de confinada sin muro portante (tramo abierto) y no superar la deflexion admisible",
       "norma": "RNE E.060",
+      "estado": "por-validar",
+      "nota": "Solo aplica a tramos sin muro; las soleras sobre muro se rigen por E.070 Art. 20.4 (peralte >= espesor de losa)."
+    },
+    "viga.reaccionExterior2Tramos": {
+      "valor": 0.375,
+      "unidad": "adimensional",
+      "fuente": "Fraccion de carga al apoyo exterior de una viga continua de 2 tramos con carga uniforme",
+      "norma": "RNE E.060 (analisis elastico de viga continua)",
+      "estado": "por-validar"
+    },
+    "viga.reaccionInterior2Tramos": {
+      "valor": 0.625,
+      "unidad": "adimensional",
+      "fuente": "Fraccion de carga al apoyo interior de una viga continua de 2 tramos con carga uniforme",
+      "norma": "RNE E.060 (analisis elastico de viga continua)",
+      "estado": "por-validar"
+    },
+    "viga.reaccionExterior3MasTramos": {
+      "valor": 0.42,
+      "unidad": "adimensional",
+      "fuente": "Fraccion conservadora de carga al apoyo exterior de una viga continua de 3 o mas tramos",
+      "norma": "RNE E.060 (criterio conservador de continuidad)",
+      "estado": "por-validar"
+    },
+    "viga.reaccionInterior3MasTramos": {
+      "valor": 0.58,
+      "unidad": "adimensional",
+      "fuente": "Fraccion conservadora de carga al apoyo interior de una viga continua de 3 o mas tramos",
+      "norma": "RNE E.060 (criterio conservador de continuidad)",
       "estado": "por-validar"
     },
     "viga.divisorDeflexionPorticos": {
@@ -397,6 +434,27 @@
       "unidad": "adimensional",
       "fuente": "Si la densidad queda entre 90% y 100% del minimo, se avisa antes de derivar a ingeniero",
       "norma": "Criterio de producto; RNE E.070",
+      "estado": "por-validar"
+    },
+    "muro.altoVanoAsumido": {
+      "valor": 2.1,
+      "unidad": "m",
+      "fuente": "Altura asumida de puertas y ventanas para descontar area de albanileria en el metrado orientativo",
+      "norma": "Practica de obra; criterio de metrado",
+      "estado": "por-validar"
+    },
+    "muro.anchoVanoAviso": {
+      "valor": 1.5,
+      "unidad": "m",
+      "fuente": "Ancho de vano a partir del cual se avisa revisar dintel, continuidad y refuerzo",
+      "norma": "Criterio conservador; RNE E.070 / E.060",
+      "estado": "por-validar"
+    },
+    "muro.fraccionVanoAviso": {
+      "valor": 0.5,
+      "unidad": "adimensional",
+      "fuente": "Fraccion de la longitud del tramo ocupada por vanos a partir de la cual se avisa revisar dintel y continuidad",
+      "norma": "Criterio conservador; RNE E.070 / E.060",
       "estado": "por-validar"
     },
     "sismo.zonaZ": {

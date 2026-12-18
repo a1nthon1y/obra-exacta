@@ -8,6 +8,8 @@ interface Props {
   resultado: ResultadoModelo;
   metrado: MetradoModelo;
   agregado: boolean;
+  /** El borrador tiene errores: las cantidades mostradas son del último modelo válido. */
+  desactualizado?: boolean;
   onAgregar: () => void;
   onVerObra: () => void;
   onDescargarPdf: () => void;
@@ -25,6 +27,7 @@ export const ModeloMetrado: React.FC<Props> = ({
   resultado,
   metrado,
   agregado,
+  desactualizado = false,
   onAgregar,
   onVerObra,
   onDescargarPdf,
@@ -64,6 +67,19 @@ export const ModeloMetrado: React.FC<Props> = ({
         Las cantidades se derivan de la misma losa, vigas, columnas, muros y cimentación
         del plano. Se suman antes de redondear y se convierten en la lista de compra de Mi obra.
       </p>
+
+      {desactualizado && (
+        <div className="aviso warn" style={{ marginBottom: 12 }} role="status">
+          <span className="aviso-icon">⏳</span>
+          <div>
+            <strong>Metrado del último modelo válido.</strong>
+            <div style={{ marginTop: 4 }}>
+              Hay datos pendientes en el tablero. Corrígelos para poder actualizar Mi obra o
+              descargar el PDF con las cantidades nuevas.
+            </div>
+          </div>
+        </div>
+      )}
 
       {resultado.requiereIngeniero && (
         <div className="aviso bad" style={{ marginBottom: 12 }}>
@@ -160,12 +176,18 @@ export const ModeloMetrado: React.FC<Props> = ({
           type="button"
           className={resultado.requiereIngeniero ? 'btn-secondary' : 'btn-primary'}
           onClick={onAgregar}
+          disabled={desactualizado}
         >
           {resultado.requiereIngeniero
             ? (agregado ? '✅ Actualizar estimación en Mi obra' : '➕ Agregar estimación a Mi obra')
             : (agregado ? '✅ Actualizar metrado en Mi obra' : '➕ Agregar metrado a Mi obra')}
         </button>
-        <button type="button" className="btn-secondary" onClick={onDescargarPdf}>
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={onDescargarPdf}
+          disabled={desactualizado}
+        >
           📄 {resultado.requiereIngeniero ? 'PDF orientativo con supuestos' : 'Descargar PDF con supuestos'}
         </button>
         {agregado && (

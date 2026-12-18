@@ -1,6 +1,6 @@
 # Reglas del predimensionado estructural
 
-> **Estado: borrador (`2026.12-f0.4`).** Ninguna regla está validada todavía por un
+> **Estado: borrador (`2026.12-f0.5`).** Ninguna regla está validada todavía por un
 > ingeniero colegiado. La app debe mostrar el sello **ORIENTATIVO** y derivar a
 > un ingeniero cuando el modelo salga de la envolvente.
 >
@@ -32,9 +32,17 @@
 | Relación largo/ancho | aviso > 3.0; deriva > 4.0 | RNE E.030 (regularidad) | por validar |
 | Relación paño mayor/menor | aviso > 1.5; deriva > 2.5 | RNE E.030 (regularidad) | por validar |
 
-Fuera de la envolvente: 3+ pisos, plantas irregulares, voladizos, sótanos,
-losa en dos direcciones, muros de contención, terreno en ladera. En esos casos
-la app no inventa una medida: genera un brief para el ingeniero.
+**Alcance vigente del producto (decisión de seguridad, no funcionalidad faltante):**
+
+- **Casa 1–2 pisos:** predimensionado orientativo automático con la envolvente de
+  este documento (`pisosMaximos = 2`).
+- **Edificio 3–5 pisos:** solo **metrado por piso con planos** aprobados por un
+  ingeniero. La app no sugiere secciones, acero, densidades ni zapatas en este modo.
+- **3+ pisos, plantas irregulares, voladizos, sótanos, losa en dos direcciones,
+  muros de contención, terreno en ladera:** no reciben medidas automáticas.
+
+Fuera de la envolvente de casa, la app no inventa una medida: genera un brief
+para el ingeniero o limita el flujo a metrar las medidas de los planos.
 
 ---
 
@@ -51,6 +59,7 @@ la app no inventa una medida: genera un brief para el ingeniero.
 | Viva en vivienda | 200 kg/m² | **E.020, Tabla 1** | por validar |
 | Viva en escalera/corredor (vivienda) | 200 kg/m² | **E.020, Tabla 1** | por validar |
 | Viva en azotea | 100 kg/m² | **E.020, Tabla 1** | por validar |
+| Viva en azotea accesible o terraza | 200 kg/m² | **E.020, Tabla 1** | por validar |
 | Combinación de gravedad | 1.4 D + 1.7 L | **E.060** | por validar |
 | Mayoración de zapata | 1.10 | Práctica (peso propio + relleno) | por validar |
 
@@ -81,12 +90,16 @@ Supuestos del MVP:
 3. El ancho tributario de una viga es la suma de medio paño a cada lado.
 4. El área tributaria de una columna se calcula con medias luces en X e Y:
    esquina ≈ 1/4 de paño, borde ≈ 1/2, centro ≈ 1 paño.
-5. En albañilería confinada se asume muro en todos los ejes; el muro baja
-   directo al cimiento corrido y no carga la solera.
+5. En albañilería confinada se asume muro en todos los ejes, salvo que el
+   usuario apague tramos o declare vanos. El muro baja directo al cimiento
+   corrido y no carga la solera.
 6. En pórticos se asume tabique de fachada sobre las vigas perimetrales; las
    columnas reciben las reacciones de las vigas.
-7. La escalera se predimensiona aparte; su carga no se suma todavía al modelo
-   global (limitación conocida del MVP).
+7. La escalera se predimensiona aparte, pero su **incremento** de carga (losa
+   inclinada, escalones y viva hasta 200 kg/m²) se suma en el primer paño y se
+   verifica contra el balance global; no se cuenta dos veces la losa base.
+8. Los muros con vanos usan su longitud neta para densidad y peso; los vanos no
+   se diseñan (dinteles y continuidad quedan para revisión de ingeniero).
 
 ---
 
@@ -108,10 +121,15 @@ Supuestos del MVP:
 |---|---|---|---|
 | Ancho en confinada | 13 cm (muro de soga) | **E.070** | por validar |
 | Ancho en pórticos | ≥ 25 cm | **E.060** | por validar |
-| Peralte mínimo en confinada | 20 cm | **E.070** | por validar |
+| Peralte mínimo constructivo en confinada | 20 cm | **E.070 Art. 20.4** | por validar |
+| Peralte de solera sobre muro | h ≥ espesor de la losa adyacente y ≥ 20 cm; **no** se aplica L/12 ni L/16 | **E.070 Art. 20.4** | por validar |
+| Peralte en tramo abierto de confinada | h ≥ L/12 | **E.060** | por validar |
 | Peralte mínimo en pórticos | 40 cm | **E.060** | por validar |
-| Deflexión en confinada | h ≥ L/16 | **E.060** | por validar |
 | Deflexión en pórticos | h ≥ L/12 | **E.060** | por validar |
+| Reacción apoyo exterior, 2 tramos | 0.375 de la carga | **E.060** (viga continua) | por validar |
+| Reacción apoyo interior, 2 tramos | 0.625 de la carga | **E.060** (viga continua) | por validar |
+| Reacción apoyo exterior, 3+ tramos | 0.42, criterio conservador | **E.060** (viga continua) | por validar |
+| Reacción apoyo interior, 3+ tramos | 0.58, criterio conservador | **E.060** (viga continua) | por validar |
 | Luz máxima en confinada | 5.0 m | Envolvente de producto | por validar |
 | Luz máxima en pórticos | 6.0 m | Envolvente de producto | por validar |
 | Peralte máximo | 60 cm | Práctica | por validar |
@@ -120,6 +138,14 @@ Supuestos del MVP:
 El peralte se unifica por línea de eje: si un tramo de la misma línea necesita
 más peralte, toda la línea usa el mayor. Así no quedan vigas de 25 y 35 cm
 alternadas en el mismo eje.
+
+En albañilería confinada, la **solera sobre muro** no se predimensiona por
+deflexión: gobierna el espesor de la losa que apoya sobre ella y el mínimo
+constructivo de 20 cm (E.070 Art. 20.4). Solo los **tramos abiertos sin muro**
+se tratan como viga flexural con h ≥ L/12 (E.060) y quedan marcados para
+revisión de ingeniero. Las reacciones de vigas continuas se reparten por
+tramos: 2 tramos usan 0.375/0.625; 3 o más usan 0.42/0.58 como envolvente
+conservadora. Validar estos coeficientes con un ingeniero.
 
 ---
 
@@ -156,8 +182,10 @@ necesidad de confinar el muro.
 | Esbeltez H/e | ≤ 20 | **E.070** | por validar |
 | Aviso de esbeltez | > 17 | Práctica; E.070 | por validar |
 | Densidad mínima de muros | `ΣL·t / Ap ≥ Z·U·S·N / 56` | **E.070 Art. 19.2b + E.030** | por validar |
-| Longitud mínima de muro | 1.20 m | E.070 / criterio de San Bartolomé | por validar |
+| Longitud mínima de muro | 1.20 m neta (descontando vanos) | E.070 / criterio de San Bartolomé | por validar |
 | Aviso de densidad | 90 % – 100 % del mínimo | Criterio de producto; E.070 | por validar |
+| Aviso de vano | ancho > 1.5 m o > 50 % del tramo | Criterio conservador; E.070 / E.060 | por validar |
+| Altura asumida de vano para metrado | 2.1 m | Práctica de obra; criterio de metrado | por validar |
 
 **Corrección de nombre:** E.070 no tiene una “Tabla 2 de densidades”. Su Tabla 2
 es la de limitaciones de la unidad de albañilería. La densidad mínima está en la
@@ -189,7 +217,15 @@ lo deriva de la categoría del tablero:
 | Duro / roca | S1 | 1.00 / 1.00 / 1.00 / 1.00 |
 | Intermedio (arena o limo) | S2 | 1.05 / 1.15 / 1.20 / 1.60 |
 | Blando / relleno | S3 | 1.10 / 1.20 / 1.40 / 2.00 |
-| Manual (q_adm) | S2, supuesto | igual que intermedio |
+| Manual (q_adm) | S3, conservador | 1.10 / 1.20 / 1.40 / 2.00 |
+
+En presión manual sin perfil declarado se asume **S3 conservador** y se avisa
+en el tablero; el estudio de suelos y el ingeniero deben confirmar el perfil real.
+
+Cada tramo aporta su **longitud neta** (longitud total menos vanos declarados)
+al peso y a la densidad. Solo los tramos con longitud neta ≥ 1.20 m cuentan
+para la densidad; un vano ancho (> 1.5 m o > 50 % del tramo) genera aviso para
+revisar dintel, continuidad y arriostre, pero el modelo no diseña el dintel.
 
 Estados del chequeo:
 
@@ -198,10 +234,12 @@ Estados del chequeo:
 - `bad`: alguna dirección queda por debajo del 90 %, o no hay muros útiles.
   Un `bad` hace `requiereIngeniero = true`.
 
-Limitaciones: el modelo asume muros en todos los ejes, no descuenta vanos y usa
-el denominador **56** de la versión 2006. La propuesta 2021 maneja 60; si se
-adopta, el mínimo baja. Validar el mapeo suelo→perfil, el denominador y el
-descuento de vanos con un ingeniero.
+Limitaciones: el modelo asume muros en todos los ejes salvo los tramos que el
+usuario apague y usa el denominador **56** de la versión 2006 (la propuesta 2021
+maneja 60; si se adopta, el mínimo baja). El descuento de vanos ya se aplica a
+la densidad y al peso, pero el criterio de altura/ubicación de vanos es
+referencial. Validar el mapeo suelo→perfil, el denominador y el descuento de
+vanos con un ingeniero.
 
 ---
 
@@ -239,6 +277,7 @@ Fórmulas:
 | Blondel (2H + h) | 60 – 64 cm | Práctica; A.020 | por validar |
 | Espesor de losa (lanza) | 12 – 20 cm; típico 15 | Práctica; E.060 | por validar |
 | Altura máxima de un tramo | 3.5 m | Práctica; A.020 | por validar |
+| Incremento de carga al modelo | losa inclinada + escalones; viva hasta 200 kg/m² | **E.020, Tabla 1** | por validar |
 
 Si el desarrollo de la escalera no cabe en el paño, la app avisa que se
 necesitan dos tramos con descanso; no cambia la geometría sola.
@@ -250,13 +289,16 @@ necesitan dos tramos con descanso; no cambia la geometría sola.
 | Chequeo | Qué hace | Estado |
 |---|---|---|
 | Losas | Luz de vigueta ≤ 7.5 m; espesor ≥ 17 cm | implementado |
-| Vigas | Luz ≤ 5/6 m; h ≥ L/16 o L/12; h ≤ 60 cm | implementado |
+| Vigas | Luz ≤ 5/6 m; solera ≥ losa adyacente y mínimo 20 cm; tramo abierto/pórticos h ≥ L/12; h ≤ 60 cm | implementado |
+| Reacciones de vigas | 2 tramos 0.375/0.625; 3+ tramos 0.42/0.58 conservador | implementado |
 | Columnas | Mínimos de E.070/E.060; en pórticos `Ag ≥ Pu/(0.25 f'c)` | implementado |
-| Muros | H/e ≤ 20; espesor ≥ 0.13 m | implementado |
+| Muros | H/e ≤ 20; espesor ≥ 0.13 m; vanos descontados del peso y la densidad | implementado |
 | Cimientos | Ancho/lado dentro de rango; `q_adm` presente | implementado |
 | Regularidad | Relación de planta y de paños | implementado |
-| Densidad de muros | Fórmula 19.2b; `ok` / `warn` (90–100 %) / `bad` (<90 % o sin muros) | implementado |
+| Densidad de muros | Fórmula 19.2b con longitud neta; `ok` / `warn` (90–100 %) / `bad` (<90 % o sin muros útiles) | implementado |
+| Azotea transitable | Sobrecarga 200 kg/m² (E.020) y aviso de accesos/parapetos/impermeabilización | implementado |
 | Balance de losa | La carga de cada paño debe cuadrar con la asignada a vigas (±1%) | implementado |
+| Balance de escalera | El incremento de escalera cuadra con lo asignado a vigas del primer paño (±1%) | implementado |
 | Escalera | Huella, contrahuella, Blondel, altura de tramo | implementado |
 
 Cualquier chequeo en `bad` hace que `requiereIngeniero = true` y la app debe
@@ -269,9 +311,11 @@ mostrar los motivos.
 1. Planta rectangular con ejes regulares (se aceptan ejes personalizados, pero
    no plantas en L/T).
 2. Una misma planta repetida en todos los niveles.
-3. Muros en todos los ejes para confinada; el usuario todavía no puede apagar
-   ejes.
-4. Escalera en el primer paño; su carga no se suma al modelo global.
+3. El usuario puede apagar tramos de muro y declarar vanos; el modelo descuenta
+   su longitud neta del peso y la densidad. La ubicación exacta del vano y el
+   dintel no se diseñan.
+4. La escalera se predimensiona aparte y su incremento de carga se suma al
+   primer paño y al balance global; no se modelan dos tramos ni descansos.
 5. No se calcula sismo, deriva, torsión ni punzonamiento. Solo se avisa.
 6. No se importan planos CAD/BIM.
 7. El metrado desde el modelo (F3) estima materiales con supuestos de armado y
@@ -283,22 +327,28 @@ mostrar los motivos.
 
 Prioridad alta:
 
-1. **Densidad mínima de muros**: validar el mapeo suelo→perfil E.030, el
-   denominador 56 (E.070 2006) vs. 60 (propuesta 2021) y el descuento de vanos.
-   La fórmula 19.2b ya está implementada; no existe una “Tabla 2” de densidades.
-2. **Cargas muertas**: confirmar acabados, tabiques y peso de albañilería con
-   un APU real.
+1. **Densidad mínima de muros**: validar el mapeo suelo→perfil E.030 (manual =
+   S3 conservador), el denominador 56 (E.070 2006) vs. 60 (propuesta 2021) y el
+   criterio de descuento de vanos por longitud neta. La fórmula 19.2b ya está
+   implementada; no existe una “Tabla 2” de densidades.
+2. **Cargas muertas**: confirmar acabados, tabiques, bloques de aligeramiento y
+   peso de albañilería con un APU real; confirmar 200 kg/m² para azotea accesible.
 3. **Cimentación**: confirmar anchos mínimos/máximos y la profundidad de 0.80 m
    para el contexto peruano.
 4. **Pórticos**: definir hasta dónde puede llegar la app sin un análisis
    estructural (hoy: siempre deriva).
-5. **Escalera**: confirmar el ancho mínimo y la regla de dos tramos.
+5. **Escalera**: confirmar el ancho mínimo, la regla de dos tramos y el
+   incremento de carga adoptado.
+6. **Vigas**: validar que las soleras sobre muro se rijan por E.070 Art. 20.4,
+   que los tramos abiertos usen L/12 y los coeficientes de reacción 0.375/0.625
+   y 0.42/0.58.
 
 Prioridad media:
 
-6. Revisar los límites de deflexión de E.060 usados (L/16 y L/12).
-7. Revisar la combinación 1.4D + 1.7L y el 10% de mayoración de zapata.
-8. Definir el tratamiento de la carga de escalera en el modelo global.
+7. Revisar los límites de deflexión de E.060 usados (L/12 en vigas flexurales).
+8. Revisar la combinación 1.4D + 1.7L y el 10% de mayoración de zapata.
+9. Revisar el aviso de vano (> 1.5 m o > 50 % del tramo) y la altura asumida de
+   2.1 m para el metrado de vanos.
 
 ---
 

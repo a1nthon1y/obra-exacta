@@ -1,7 +1,9 @@
 import React from 'react';
 import { ENVOLVENTE } from '../engine/reglas/reglas';
+import type { MuroCandidato } from '../engine/modelo/geometria';
 import { SUELO_ETIQUETA, ZONA_ETIQUETA } from '../config/casa';
 import type { BorradorCasa } from './modeloVista';
+import { EditorMuros } from './EditorMuros';
 
 interface Props {
   borrador: BorradorCasa;
@@ -9,6 +11,7 @@ interface Props {
   onCambio: (cambio: Partial<BorradorCasa>) => void;
   onEjemplo: () => void;
   onRestablecer: () => void;
+  catalogo: MuroCandidato[];
 }
 
 const SUELOS: Array<{ valor: BorradorCasa['suelo']; etiqueta: string }> = [
@@ -38,8 +41,29 @@ export const ModeloTablero: React.FC<Props> = ({
   onCambio,
   onEjemplo,
   onRestablecer,
-}) => (
+  catalogo,
+}) => {
+  const cambiarSistema = (sistema: BorradorCasa['sistema']): void => {
+    if (sistema === borrador.sistema) return;
+    // Al cambiar de sistema los tramos candidatos cambian; limpiamos la
+    // selección de muros para no arrastrar IDs del sistema anterior.
+    onCambio({ sistema, murosOmitidos: [], murosVanos: {} });
+  };
+
+  return (
   <div className="form-card modelo-tablero">
+    {errores.length > 0 && (
+      <div className="aviso bad modelo-validacion" role="alert">
+        <span className="aviso-icon">⚠️</span>
+        <div>
+          <strong>Revisa estos datos antes de recalcular:</strong>
+          <ul>
+            {errores.map(error => <li key={error}>{error}</li>)}
+          </ul>
+        </div>
+      </div>
+    )}
+
     <div className="form-section-title">📐 Datos de la casa</div>
 
     <div className="campo">
@@ -81,7 +105,7 @@ export const ModeloTablero: React.FC<Props> = ({
           type="button"
           className={`aparejo-btn ${borrador.sistema === 'confinada' ? 'active' : ''}`}
           style={{ flex: 1 }}
-          onClick={() => onCambio({ sistema: 'confinada' })}
+          onClick={() => cambiarSistema('confinada')}
         >
           <span className="ap-label" style={{ fontSize: '0.74rem' }}>Albañilería confinada</span>
         </button>
@@ -89,7 +113,7 @@ export const ModeloTablero: React.FC<Props> = ({
           type="button"
           className={`aparejo-btn ${borrador.sistema === 'porticos' ? 'active' : ''}`}
           style={{ flex: 1 }}
-          onClick={() => onCambio({ sistema: 'porticos' })}
+          onClick={() => cambiarSistema('porticos')}
         >
           <span className="ap-label" style={{ fontSize: '0.74rem' }}>Pórticos</span>
         </button>
@@ -170,6 +194,50 @@ export const ModeloTablero: React.FC<Props> = ({
       </div>
     </div>
 
+    <div className="form-section-title" style={{ marginTop: 18 }}>🧱 Muros, vanos y azotea</div>
+
+    <EditorMuros
+      catalogo={catalogo}
+      omitidos={borrador.murosOmitidos}
+      vanos={borrador.murosVanos}
+      sistema={borrador.sistema}
+      onCambio={cambio => onCambio({
+        ...(cambio.omitidos !== undefined ? { murosOmitidos: cambio.omitidos } : {}),
+        ...(cambio.vanos !== undefined ? { murosVanos: cambio.vanos } : {}),
+      })}
+    />
+
+    <label className="modelo-check">
+      <input
+        type="checkbox"
+        checked={borrador.azoteaTransitable}
+        onChange={e => onCambio({ azoteaTransitable: e.target.checked })}
+      />
+      <span>
+        Azotea transitable o terraza
+        <small>
+          Sube la sobrecarga de la losa de azotea de 100 a 200 kg/m² (RNE E.020)
+          y agrega una alerta para revisar accesos, parapetos, impermeabilización
+          y refuerzo. El modelo no diseña esos elementos.
+        </small>
+      </span>
+    </label>
+
+    <label className="modelo-check">
+      <input
+        type="checkbox"
+        checked={borrador.escalera}
+        onChange={e => onCambio({ escalera: e.target.checked })}
+      />
+      <span>
+        Incluir escalera en el primer paño
+        <small>
+          Se predimensiona y su incremento de carga se suma al balance global
+          sobre la losa ya contada, en el paño P-1-1.
+        </small>
+      </span>
+    </label>
+
     <div className="form-section-title" style={{ marginTop: 18 }}>🌱 Suelo y sismo</div>
 
     <div className="campo">
@@ -215,7 +283,10 @@ export const ModeloTablero: React.FC<Props> = ({
           <option key={zona} value={String(zona)}>{ZONA_ETIQUETA[zona]}</option>
         ))}
       </select>
-      <div className="form-hint">Según la zonificación del RNE E.030. La app no hace análisis sísmico.</div>
+      <div className="form-hint">
+        Según la zonificación del RNE E.030. Si no la sabes, elige la más alta que conozcas
+        para tu distrito (más conservador). La app no hace análisis sísmico.
+      </div>
     </div>
 
     <div className="campo">
@@ -231,30 +302,6 @@ export const ModeloTablero: React.FC<Props> = ({
       </select>
     </div>
 
-    <label className="modelo-check">
-      <input
-        type="checkbox"
-        checked={borrador.escalera}
-        onChange={e => onCambio({ escalera: e.target.checked })}
-      />
-      <span>
-        Incluir escalera en el primer paño
-        <small>Se predimensiona como referencia; no se suma al balance global de cargas.</small>
-      </span>
-    </label>
-
-    {errores.length > 0 && (
-      <div className="aviso bad modelo-validacion" role="alert">
-        <span className="aviso-icon">⚠️</span>
-        <div>
-          <strong>Revisa estos datos:</strong>
-          <ul>
-            {errores.map(error => <li key={error}>{error}</li>)}
-          </ul>
-        </div>
-      </div>
-    )}
-
     <div className="modelo-acciones-tablero">
       <button type="button" className="btn-secondary" onClick={onEjemplo}>
         Ver ejemplo de 2 pisos
@@ -264,4 +311,5 @@ export const ModeloTablero: React.FC<Props> = ({
       </button>
     </div>
   </div>
-);
+  );
+};

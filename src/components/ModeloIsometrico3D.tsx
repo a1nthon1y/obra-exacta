@@ -1,4 +1,5 @@
 import React from 'react';
+import { segmentosSolidoMuro } from '../engine/modelo/geometria';
 import type { ModeloEstructural, ResultadoModelo } from '../engine/modelo';
 import type { SeleccionElemento, TipoElementoModelo } from './fichaModelo';
 
@@ -152,7 +153,7 @@ export const ModeloIsometrico3D: React.FC<Props> = ({
             const esActivo = activo('cimiento', cimiento.id);
             return (
               <g key={cimiento.id} {...clic('cimiento', cimiento.id)}>
-                <title>Cimiento corrido {cimiento.id}</title>
+                <title>{`Cimiento corrido ${cimiento.id}`}</title>
                 <line
                   x1={x1} y1={y1} x2={x2} y2={y2}
                   stroke={esActivo ? '#fde68a' : '#f59e0b'}
@@ -175,7 +176,7 @@ export const ModeloIsometrico3D: React.FC<Props> = ({
           const esActivo = activo('cimiento', cimiento.id);
           return (
             <g key={cimiento.id} {...clic('cimiento', cimiento.id)}>
-              <title>Zapata aislada {cimiento.id}</title>
+              <title>{`Zapata aislada ${cimiento.id}`}</title>
               <polygon
                 points={poly([
                   [x - lado / 2, y - lado / 2, 0],
@@ -240,22 +241,28 @@ export const ModeloIsometrico3D: React.FC<Props> = ({
             <g key={nivel.id}>
               {modelo.elementos.muros.map(muro => {
                 const esActivo = activo('muro', muro.id);
+                const segmentos = segmentosSolidoMuro(muro);
                 return (
                   <g key={`muro-${nivel.id}-${muro.id}`} {...clic('muro', muro.id)}>
-                    <title>Muro {muro.id}</title>
-                    <polygon
-                      points={poly([
-                        [muro.x0, muro.y0, zBase], [muro.x1, muro.y1, zBase],
-                        [muro.x1, muro.y1, zTop], [muro.x0, muro.y0, zTop],
-                      ])}
-                      fill={
-                        esActivo
-                          ? 'rgba(251,113,133,0.34)'
-                          : (esAzotea ? 'rgba(244,114,182,0.05)' : 'rgba(244,114,182,0.1)')
-                      }
-                      stroke={esActivo ? '#fda4af' : 'rgba(244,114,182,0.32)'}
-                      strokeWidth={esActivo ? 1.8 : 0.8}
-                    />
+                    <title>
+                      {`Muro ${muro.id}${muro.vano > 0 ? ` · vano ${muro.vano.toFixed(2)} m` : ''}`}
+                    </title>
+                    {segmentos.map((segmento, indice) => (
+                      <polygon
+                        key={`${muro.id}-${indice}`}
+                        points={poly([
+                          [segmento.x0, segmento.y0, zBase], [segmento.x1, segmento.y1, zBase],
+                          [segmento.x1, segmento.y1, zTop], [segmento.x0, segmento.y0, zTop],
+                        ])}
+                        fill={
+                          esActivo
+                            ? 'rgba(251,113,133,0.34)'
+                            : (esAzotea ? 'rgba(244,114,182,0.05)' : 'rgba(244,114,182,0.1)')
+                        }
+                        stroke={esActivo ? '#fda4af' : 'rgba(244,114,182,0.32)'}
+                        strokeWidth={esActivo ? 1.8 : 0.8}
+                      />
+                    ))}
                   </g>
                 );
               })}
@@ -267,7 +274,7 @@ export const ModeloIsometrico3D: React.FC<Props> = ({
                 const esActivo = activo('columna', columna.id);
                 return (
                   <g key={`columna-${nivel.id}-${columna.id}`} {...clic('columna', columna.id)}>
-                    <title>Columna {columna.id}</title>
+                    <title>{`Columna ${columna.id}`}</title>
                     <line
                       x1={x1} y1={y1} x2={x2} y2={y2}
                       stroke={esActivo ? '#fef3c7' : '#fbbf24'}
@@ -286,7 +293,7 @@ export const ModeloIsometrico3D: React.FC<Props> = ({
                 const esActivo = activo('losa', pano.id);
                 return (
                   <g key={`losa-${nivel.id}-${pano.id}`} {...clic('losa', pano.id)}>
-                    <title>Losa {pano.id}</title>
+                    <title>{`Losa ${pano.id}`}</title>
                     <polygon
                       points={poly([
                         [pano.x0, pano.y0, zTop], [pano.x1, pano.y0, zTop],
@@ -310,7 +317,7 @@ export const ModeloIsometrico3D: React.FC<Props> = ({
                 const esActivo = activo('viga', viga.id);
                 return (
                   <g key={`viga-${nivel.id}-${viga.id}`} {...clic('viga', viga.id)}>
-                    <title>Viga {viga.id}</title>
+                    <title>{`Viga ${viga.id}`}</title>
                     <line
                       x1={x1} y1={y1} x2={x2} y2={y2}
                       stroke={esActivo ? '#e0f2fe' : '#38bdf8'}

@@ -1,7 +1,67 @@
 # Metra Perú — estado para continuar
 
 Fecha de corte: 23/10/2026
-Última actualización: 14/12/2026 — F4: clic 3D, precarga exacta y “¿qué cambia si…?”
+Última actualización: 18/12/2026 — F0.5 + UX de confianza; alcance 1–2 vs 3–5 explícito
+
+## Cambios 18/12/2026 — F0.5, UX de confianza y alcance (Fase 0)
+
+**Reglas `2026.12-f0.5` (`reglas-estructurales.json`, `REGLAS.md` actualizado):**
+
+- **Solera vs viga flexural:** en albañilería confinada, la solera sobre muro se
+  rige por E.070 Art. 20.4 (h ≥ espesor de losa adyacente y mínimo 20 cm; no se
+  aplica L/16 ni L/12). Solo los tramos abiertos sin muro usan viga flexural
+  h ≥ L/12 (`viga.divisorDeflexionConfinada = 12`) y derivan a ingeniero.
+- **Reacciones por continuidad:** 2 tramos → 0.375 exterior / 0.625 interior;
+  3+ tramos → 0.42 / 0.58 (envolvente conservadora). Reglas nuevas en por-validar.
+- **Escalera incremental:** se predimensiona antes de cargas; su incremento
+  (losa inclinada + escalones, viva hasta 200 kg/m²) entra una sola vez al
+  primer paño y tiene balance propio contra las vigas (±1%). La losa base no se
+  cuenta dos veces.
+- **Azotea accesible:** interruptor `azoteaTransitable` sube la sobrecarga a
+  200 kg/m² (`carga.vivaAzoteaAccesible`) y agrega aviso de accesos, parapetos,
+  impermeabilización y refuerzo.
+- **Densidad de muros con vanos netos:** perfil de suelo derivado (duro S1,
+  intermedio S2, blando S3; **manual = S3 conservador**). Se descuentan vanos de
+  peso y densidad; solo tramos con longitud neta ≥ 1.20 m cuentan. Aviso de vano
+  si ancho > 1.5 m o > 50 % del tramo (`muro.anchoVanoAviso`,
+  `muro.fraccionVanoAviso`; altura asumida 2.1 m para metrado).
+- **Muros omitibles y vanos:** `DatosCasa.muros = { omitidos, vanos }`;
+  `geometria.ts` arma el catálogo de tramos y parte muros en segmentos sólidos
+  (`segmentosSolidoMuro`); `EditorMuros` en el tablero permite apagar tramos y
+  declarar vanos, con croquis SVG; el wizard y el metrado respetan la selección.
+- **Respaldo:** valida `muros` y `azoteaTransitable` (además de `casa`) y sigue
+  aceptando formatos anteriores.
+
+**UX/UI de confianza aplicada:**
+
+- **Modelo desactualizado:** si el borrador tiene errores, el visor conserva el
+  último modelo válido con banner“Estás viendo el último modelo válido”; metrado
+  y PDF quedan deshabilitados (también en handlers) hasta corregir. Al cambiar el
+  modelo se resetea `metradoAgregado` para no mostrar “agregado” en falso.
+- **Wizard:** errores por paso (`parseoSinMuros`/`parseoSinSuelo`), bloqueo
+  visible y accesible, paso actual en móvil, ayuda de paños y zona sísmica. Al
+  saltar al tablero se conserva el borrador (`borradorPendiente` en `App`).
+- **Confirmaciones** antes de reemplazar con ejemplo o restablecer datos.
+- **EditorMuros:** croquis SVG, resaltado por hover/foco sincronizado con la
+  lista, etiquetas humanas (“Muro portante · Eje 1”). El 3D/2D usan títulos como
+  template string (sin warnings de `<title>`).
+- **Metrado y resumen:** estados y textos en español (“Revisión del modelo”,
+  “bloqueante(s)”), atajo “Ir al metrado y PDF”, metrado antes de what-if.
+- **Modo Obra:** escala tipográfica ampliada; `modelo.css` con estilos de
+  croquis, ficha y wizard.
+
+**Alcance vigente (decisión de producto):**
+
+- **Casa 1–2 pisos:** único modo con predimensionado orientativo automático.
+- **Edificio 3–5 pisos:** solo **metrado por piso con planos**; no se extiende
+  `DatosCasa.pisos` a 3–5 ni se inventan reglas estructurales para edificios.
+  En Fase 1 (siguiente) todas las calculadoras bloquean “Sugiéreme” en modo
+  Edificio y se corrige el copy/nombres de portada, `Edificio`, `fcOpciones` y
+  `ProyectoActivoBar`.
+
+Verificado: `npx tsc --noEmit` OK, `npx vitest run` 192/192 (17 archivos),
+`npx oxlint src` 0, `npm run build` OK (warning preexistente de chunks >500 kB:
+`index` 599.79 kB y `viewerUtils` 571.27 kB). PDF académico local sin trackear.
 
 ## Cambios 14/12/2026 — F4 completa: 3D clicable, precarga exacta y escenarios
 

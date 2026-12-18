@@ -15,6 +15,13 @@ interface Props {
   onAbrirEdificio: () => void;
 }
 
+const ETIQUETA_ESTADO: Record<EstadoChequeo, string> = {
+  ok: 'Correcto',
+  warn: 'Aviso',
+  bad: 'Bloqueante',
+  info: 'Informativo',
+};
+
 function claseChequeo(estado: EstadoChequeo): string {
   if (estado === 'bad') return 'bad';
   if (estado === 'warn') return 'warn';
@@ -44,6 +51,7 @@ export const ModeloResumen: React.FC<Props> = ({
     ...resultado.losas.map(l => l.regla),
     ...resultado.vigas.map(v => v.regla),
     ...resultado.columnas.map(c => c.regla),
+    ...resultado.muros.map(m => m.regla),
     ...resultado.cimientos.map(c => c.regla),
     ...(resultado.escalera ? [resultado.escalera.regla] : []),
   ])];
@@ -53,10 +61,14 @@ export const ModeloResumen: React.FC<Props> = ({
     { label: 'Losa muerta (E.020 + acabados + tabiques)', valor: cargas.cargaLosaMuerta },
     { label: 'Losa viva', valor: cargas.cargaLosaViva },
     { label: 'Vigas', valor: cargas.cargaVigas },
-    { label: 'Muros', valor: cargas.cargaMuros },
+    { label: 'Muros (longitud neta)', valor: cargas.cargaMuros },
     { label: 'Columnas', valor: cargas.cargaColumnas },
+    { label: 'Escalera muerta (incremento)', valor: cargas.cargaEscaleraMuerta },
+    { label: 'Escalera viva (incremento)', valor: cargas.cargaEscaleraViva },
   ];
-  const cargaMuerta = cargas.cargaLosaMuerta + cargas.cargaVigas + cargas.cargaMuros + cargas.cargaColumnas;
+  const cargaMuerta = cargas.cargaLosaMuerta + cargas.cargaVigas + cargas.cargaMuros
+    + cargas.cargaColumnas + cargas.cargaEscaleraMuerta;
+  const cargaVivaTotal = cargas.cargaLosaViva + cargas.cargaEscaleraViva;
 
   async function copiarParaIngeniero() {
     const texto = textoIngeniero(datos, resultado);
@@ -148,7 +160,7 @@ export const ModeloResumen: React.FC<Props> = ({
           </div>
           <div className="modelo-desglose-fila total">
             <span>Carga viva total</span>
-            <span>{(cargas.cargaLosaViva / 1000).toFixed(1)} t</span>
+            <span>{(cargaVivaTotal / 1000).toFixed(1)} t</span>
           </div>
           <div className="modelo-desglose-fila total">
             <span>Servicio (D + L)</span>
@@ -161,7 +173,10 @@ export const ModeloResumen: React.FC<Props> = ({
         </div>
         <div className="form-hint" style={{ marginTop: 8 }}>
           La losa muerta usa E.020 Anexo 1 e incluye los bloques de aligeramiento, no solo el
-          concreto. La escalera se predimensiona aparte y no se suma al balance global.
+          concreto. La escalera se suma como incremento sobre la losa del primer paño (losa
+          inclinada + escalones menos el peso propio ya contado, más sobrecarga E.020) y sí entra
+          al balance global. Si marcaste azotea transitable, su losa usa 200 kg/m²; el modelo no
+          diseña accesos, parapetos, impermeabilización ni refuerzo.
         </div>
       </details>
 
@@ -176,11 +191,11 @@ export const ModeloResumen: React.FC<Props> = ({
         ))}
       </div>
 
-      <div className="form-section-title" style={{ marginTop: 16 }}>Chequeos internos</div>
+      <div className="form-section-title" style={{ marginTop: 16 }}>Revisión del modelo</div>
       <div className="modelo-chequeo-resumen">
         <span className="modelo-pill ok">{conteo.ok} OK</span>
         {conteo.warn > 0 && <span className="modelo-pill warn">{conteo.warn} aviso(s)</span>}
-        {conteo.bad > 0 && <span className="modelo-pill bad">{conteo.bad} rojo(s)</span>}
+        {conteo.bad > 0 && <span className="modelo-pill bad">{conteo.bad} bloqueante(s)</span>}
         {conteo.info > 0 && <span className="modelo-pill info">{conteo.info} informativo(s)</span>}
       </div>
 
@@ -214,7 +229,7 @@ export const ModeloResumen: React.FC<Props> = ({
             <div key={chequeo.id} className={`modelo-chequeo ${claseChequeo(chequeo.estado)}`}>
               <span className="mc-dot" />
               <div>
-                <strong>[{chequeo.estado}] {chequeo.titulo}</strong>
+                <strong>[{ETIQUETA_ESTADO[chequeo.estado]}] {chequeo.titulo}</strong>
                 <div>{chequeo.detalle}</div>
                 {chequeo.norma && <span className="mc-norma">{chequeo.norma}</span>}
               </div>

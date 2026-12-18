@@ -39,7 +39,8 @@ export const CalcVigas: React.FC<{ onBack: () => void; precarga?: PrecargaCalcul
   const [dInf, setDInf]   = useState<string>('1/2');
   const [dEst, setDEst]   = useState<string>('3/8');
   const [sis, setSis]     = useState<'confinada'|'porticos'>(() => pre?.sis ?? 'confinada');
-  const [espesorLosa, setEspesorLosa] = useState('0');
+  const [espesorLosa, setEspesorLosa] = useState(() => (pre?.espesorLosa ? String(pre.espesorLosa) : '0'));
+  const tipoViga = pre?.tipoViga;
   const [avanzado, setAvanzado] = useState(false);
   const [rec, setRec]     = useState(() => (pre ? String(pre.rec) : '4'));
   const [fc, setFc]       = useState<140|175|210|245|280>(() => pre?.fc ?? 210);
@@ -100,7 +101,7 @@ export const CalcVigas: React.FC<{ onBack: () => void; precarga?: PrecargaCalcul
     const r = calcular('vigas', {
       b: Number(b), h: Number(h), luz: Number(luz), cant: Number(cant),
       nSup: Number(nSup), dSup, nInf: Number(nInf), dInf,
-      dEst, rec: Number(rec), fc, sis, espesorLosa: Number(espesorLosa) || 0,
+      dEst, rec: Number(rec), fc, sis, tipoViga, espesorLosa: Number(espesorLosa) || 0,
     });
     if ('error' in r) { setError(r.error); return; }
     setResultado(r);
