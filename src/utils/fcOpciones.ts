@@ -8,7 +8,7 @@ export const FC_OPCIONES: Array<{ valor: number; etiqueta: string }> = [
   { valor: 140, etiqueta: '140 · sin carga (firme, contrapiso)' },
   { valor: 175, etiqueta: '175 · partes no estructurales' },
   { valor: 210, etiqueta: '210 · casa habitación ✓ recomendado' },
-  { valor: 245, etiqueta: '245 · cargas altas / 3 pisos' },
+  { valor: 245, etiqueta: '245 · cargas altas' },
   { valor: 280, etiqueta: '280 · diseño especial' },
 ];
 

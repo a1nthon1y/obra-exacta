@@ -48,12 +48,12 @@ const PREGUNTAS_FRECUENTES = [
   {
     pregunta: '¿Puedo predimensionar mi casa completa?',
     respuesta:
-      'Sí, para una casa de 1 a 2 pisos con planta rectangular y ejes regulares. La sección Modelo de mi casa conecta losa, vigas, columnas, muros y cimentación en un solo modelo, con plano 2D y volumen 3D orientativos. Si la planta es irregular, el sistema es de pórticos o la casa tiene 3+ pisos, la app deriva a un ingeniero.',
+      'Sí, para una casa de 1 a 2 pisos con planta rectangular y ejes regulares. La sección Modelo de mi casa conecta losa, vigas, columnas, muros y cimentación en un solo modelo, con plano 2D y volumen 3D orientativos. Si la planta es irregular o el sistema es de pórticos, la app deriva a un ingeniero. Para 3–5 pisos no hay predimensionado: usa Edificio y metra con planos.',
   },
   {
     pregunta: '¿Puedo usarla para un edificio de 3 a 5 pisos?',
     respuesta:
-      'Sí, con planos. La sección Edificio te permite organizar las partidas por piso, pero no sugiere medidas estructurales para 3 a 5 pisos: esas las define un ingeniero colegiado.',
+      'Sí, con planos. La sección Edificio organiza las partidas por piso, pero no predimensiona ni sugiere medidas estructurales para 3–5 pisos: esas las define un ingeniero colegiado.',
   },
 ] as const;
 
@@ -140,7 +140,7 @@ export default function App() {
     if (calc) {
       document.title = `${getEtapa(calc).nombre} | Metra Perú`;
     } else if (enEdificio) {
-      document.title = 'Edificio de 3 a 5 pisos | Metra Perú';
+      document.title = 'Edificio 3–5 pisos · Metrado con planos | Metra Perú';
     } else if (wizardCasa) {
       document.title = 'Predimensiona mi casa | Metra Perú';
     } else if (enModelo) {
@@ -320,63 +320,106 @@ export default function App() {
               </div>
             </div>
 
-            {/* Puerta de entrada al modelo de casa completa (F2) */}
-            <div className="sugerir-card modelo-entrada" style={{ marginBottom: 20 }}>
-              <div className="sugerir-head">
-                <div>
-                  <div className="sugerir-title">🏡 Modelo de mi casa completa</div>
-                  <div className="sugerir-sub">
-                    Ajusta la planta y mira losa, vigas, columnas, muros y cimentación conectados
-                    en una sola vista. Casa de 1–2 pisos.
+            {/* Dos caminos explícitos: casa 1–2 vs edificio 3–5 */}
+            <div className="inicio-sec-title">Elige tu camino</div>
+            <p className="inicio-nota">
+              Casa de 1–2 pisos con predimensionado orientativo, o edificio de 3–5 pisos solo
+              para metrar los planos aprobados por un ingeniero.
+            </p>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 330px), 1fr))',
+                gap: 16,
+                marginBottom: 20,
+              }}
+            >
+              <div className="sugerir-card modelo-entrada">
+                <div className="sugerir-head">
+                  <div>
+                    <div className="sugerir-title">🏡 Casa 1–2 pisos · Predimensiona y metra</div>
+                    <div className="sugerir-sub">
+                      Modelo de mi casa completa: ajusta la planta y mira losa, vigas, columnas,
+                      muros y cimentación conectados en una sola vista.
+                    </div>
                   </div>
+                  <span className="sugerir-beta">ORIENTATIVO · 1–2 PISOS</span>
                 </div>
-                <span className="sugerir-beta">NUEVO · ORIENTATIVO</span>
+                <div className="modelo-entrada-flujo">
+                  <span><b>1</b> Losa</span> →
+                  <span><b>2</b> Vigas</span> →
+                  <span><b>3</b> Columnas y muros</span> →
+                  <span><b>4</b> Cimentación</span>
+                </div>
+                <div className="modelo-entrada-acciones">
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => {
+                      setWizardCasa(true);
+                      setEnModelo(true);
+                      setEnEdificio(false);
+                      setCalc(null);
+                      setTab('inicio');
+                    }}
+                  >
+                    Predimensiona mi casa
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => {
+                      setWizardCasa(false);
+                      setEnModelo(true);
+                      setEnEdificio(false);
+                      setCalc(null);
+                      setTab('inicio');
+                    }}
+                  >
+                    Prefiero llenar el tablero completo
+                  </button>
+                </div>
+                <div className="form-hint">
+                  Cuatro pasos rápidos o el tablero completo. Para 3+ pisos no predimensionamos:
+                  usa el camino Edificio. Plantas irregulares o pórticos derivan a un ingeniero.
+                </div>
               </div>
-              <div className="modelo-entrada-flujo">
-                <span><b>1</b> Losa</span> →
-                <span><b>2</b> Vigas</span> →
-                <span><b>3</b> Columnas y muros</span> →
-                <span><b>4</b> Cimentación</span>
-              </div>
-              <div className="modelo-entrada-acciones">
+
+              <div className="sugerir-card">
+                <div className="sugerir-head">
+                  <div>
+                    <div className="sugerir-title">
+                      {proyectoActivo
+                        ? `🏢 ${proyectoActivo.nombre} · Edificio 3–5 pisos`
+                        : '🏢 Edificio 3–5 pisos · Metrado con planos'}
+                    </div>
+                    <div className="sugerir-sub">
+                      {proyectoActivo
+                        ? `Solo metrado con planos · Piso ${pisoActivo} de ${proyectoActivo.pisos}. Las partidas que guardes quedarán en este nivel.`
+                        : 'Sin predimensionado: la estructura la define un ingeniero colegiado. La app te ayuda a metrar su material piso por piso con las medidas de los planos.'}
+                    </div>
+                  </div>
+                  <span className="sugerir-beta">
+                    {proyectoActivo ? 'SOLO METRADO · EN CURSO' : 'SOLO METRADO'}
+                  </span>
+                </div>
                 <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => {
-                    setWizardCasa(true);
-                    setEnModelo(true);
-                    setEnEdificio(false);
-                    setCalc(null);
-                    setTab('inicio');
-                  }}
-                >
-                  Predimensiona mi casa
-                </button>
-                <button
-                  type="button"
                   className="btn-secondary"
-                  onClick={() => {
-                    setWizardCasa(false);
-                    setEnModelo(true);
-                    setEnEdificio(false);
-                    setCalc(null);
-                    setTab('inicio');
-                  }}
+                  style={{ marginTop: 10 }}
+                  onClick={() => { setEnEdificio(true); setEnModelo(false); setWizardCasa(false); setCalc(null); setTab('inicio'); }}
                 >
-                  Prefiero llenar el tablero completo
+                  {proyectoActivo ? `Continuar en Piso ${pisoActivo}` : 'Entrar a Edificio 3–5'}
                 </button>
-              </div>
-              <div className="form-hint">
-                Cuatro pasos rápidos o el tablero completo. Para 3+ pisos, plantas irregulares o
-                pórticos, el modelo deriva a un ingeniero.
               </div>
             </div>
 
             {/* Etapas = el orden real de construcción */}
-            <div className="inicio-sec-title">El orden de tu obra</div>
+            <div className="inicio-sec-title">Calculadoras por partida</div>
             <p className="inicio-nota">
-              Cimientos y Zapata son alternativas de cimentación: usa la que indique tu plano.
-              El orden mostrado es para albañilería confinada.
+              Para una casa de 1–2 pisos calculan por partida en el orden real de construcción. En
+              modo Edificio 3–5 las mismas calculadoras solo metran medidas de los planos, sin
+              “Sugiéreme”. Cimientos y Zapata son alternativas de cimentación: usa la que indique
+              tu plano. El orden mostrado es para albañilería confinada.
             </p>
             <div className="etapas-grid">
               {ETAPAS.map((e, i) => (
@@ -387,32 +430,6 @@ export default function App() {
                   <span className="etapa-desc">{e.desc}</span>
                 </button>
               ))}
-            </div>
-
-            {/* Sección Edificio: 3–5 pisos, con planos o derivación a ingeniero */}
-            <div className="sugerir-card" style={{ marginTop: 20 }}>
-              <div className="sugerir-head">
-                <div>
-                  <div className="sugerir-title">
-                    {proyectoActivo
-                      ? `🏢 ${proyectoActivo.nombre}`
-                      : '🏢 ¿Edificio de 3 a 5 pisos?'}
-                  </div>
-                  <div className="sugerir-sub">
-                    {proyectoActivo
-                      ? `Piso ${pisoActivo} de ${proyectoActivo.pisos}. Las partidas que guardes quedarán en este nivel.`
-                      : 'Para 3+ pisos no damos una medida usual: el ingeniero define la estructura. La app te ayuda a meter material con sus planos.'}
-                  </div>
-                </div>
-                <span className="sugerir-beta">{proyectoActivo ? 'EN CURSO' : 'CON PLANOS'}</span>
-              </div>
-              <button
-                className="btn-secondary"
-                style={{ marginTop: 10 }}
-                onClick={() => { setEnEdificio(true); setEnModelo(false); setWizardCasa(false); setCalc(null); setTab('inicio'); }}
-              >
-                {proyectoActivo ? `Continuar en Piso ${pisoActivo}` : 'Entrar a la sección Edificio'}
-              </button>
             </div>
 
             {/* Contenido visible: ayuda al usuario y da contexto real a buscadores */}
@@ -465,7 +482,7 @@ export default function App() {
               </h3>
               <ol style={{ margin: '0 0 14px', paddingLeft: 18, fontSize: '0.82rem', lineHeight: 1.55, color: 'var(--c-muted)' }}>
                 <li style={{ marginBottom: 4 }}>Elige la etapa de tu obra.</li>
-                <li style={{ marginBottom: 4 }}>Ingresa las medidas del plano o usa una medida usual orientativa.</li>
+                <li style={{ marginBottom: 4 }}>Ingresa las medidas del plano o, en casa de 1–2 pisos, usa una medida usual orientativa.</li>
                 <li style={{ marginBottom: 4 }}>Revisa la lista de materiales y guárdala en Mi obra.</li>
                 <li>Marca lo que ya compraste y comparte la lista por WhatsApp.</li>
               </ol>

@@ -2,6 +2,7 @@ import React, { Suspense, useState } from 'react';
 import { calcular } from '../engine/calc';
 import type { ResultadoCalculo } from '../engine/types';
 import { Resultado } from '../components/Resultado';
+import { AvisoSoloMetrado } from '../components/AvisoEdificio';
 import { ProyectoActivoBar } from '../components/ProyectoActivoBar';
 import { PrecargaAviso } from '../components/PrecargaAviso';
 import { ViewerCargando } from '../components/ViewerCargando';
@@ -11,6 +12,7 @@ import { vistaBase } from '../components/predimensionVista';
 import { predimensionarEscalera } from '../engine/predimensionar';
 import type { PredimensionEscalera } from '../engine/predimensionar';
 import { useObraStore } from '../store/obraStore';
+import { useModoEdificio } from '../store/modoEdificio';
 import type { PrecargaCalculadora } from '../engine/modelo/precarga';
 import { FC_OPCIONES, FC_AYUDA } from '../utils/fcOpciones';
 import { getEtapa } from '../config/etapas';
@@ -34,6 +36,7 @@ type HuellaOpcion = 'auto' | 25 | 26 | 27 | 28 | 'otra';
 
 export const CalcEscalera: React.FC<{ onBack: () => void; precarga?: PrecargaCalculadora }> = ({ onBack, precarga }) => {
   const pre = precarga?.etapa === 'escalera' ? precarga.valores : null;
+  const { esEdificio } = useModoEdificio();
   const huellaPre: HuellaOpcion = pre
     ? ([25, 26, 27, 28].includes(pre.huella) ? pre.huella as 25 | 26 | 27 | 28 : 'otra')
     : 'auto';
@@ -64,6 +67,10 @@ export const CalcEscalera: React.FC<{ onBack: () => void; precarga?: PrecargaCal
 
   function sugerirMedida() {
     setPredError(''); setSugerencia(null); setAplicado(false);
+    if (esEdificio) {
+      setPredError('Modo Edificio 3–5: solo metrado con planos. Ingresa la medida del plano.');
+      return;
+    }
     const h = Number(predAltura);
     const a = Number(predAncho);
     if (!h || h <= 0 || !a || a <= 0) {
@@ -77,6 +84,7 @@ export const CalcEscalera: React.FC<{ onBack: () => void; precarga?: PrecargaCal
   }
 
   function aplicarMedida() {
+    if (esEdificio) return;
     if (!sugerencia || sugerencia.requiereIngeniero) return;
     setAltura(String(sugerencia.altura));
     setAncho(String(sugerencia.ancho));
@@ -121,8 +129,13 @@ export const CalcEscalera: React.FC<{ onBack: () => void; precarga?: PrecargaCal
 
       <PrecargaAviso precarga={precarga} />
 
+      {esEdificio && (
+        <AvisoSoloMetrado que="la altura entre pisos, el ancho, la huella y la lanza de la escalera" />
+      )}
+
       <button className="btn-ejemplo" onClick={cargarEjemplo}>📐 Ver un ejemplo</button>
 
+      {!esEdificio && (
       <PredimensionCard
         titulo="¿No sabes cuánto medirá cada escalón?"
         subtitulo="Calculamos huella y contrahuella con la regla de Blondel para la altura de tu casa."
@@ -162,6 +175,7 @@ export const CalcEscalera: React.FC<{ onBack: () => void; precarga?: PrecargaCal
           </div>
         </div>
       </PredimensionCard>
+      )}
 
       {Number(altura) > 0 && Number(ancho) > 0 ? (
         <Suspense fallback={<ViewerCargando icon={etapa.icon} titulo={etapa.tituloVisor} />}>

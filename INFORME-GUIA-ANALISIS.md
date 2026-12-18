@@ -173,6 +173,11 @@ cimientos y carga total.
   vez al balance, muros omitibles con vanos netos y pruebas de regresión. La UI
   bloquea metrado/PDF si el borrador es inválido y muestra el último modelo
   válido con aviso.
+- **Cierre Fase 1 de producto (18/12/2026):** alcance explícito casa 1–2 vs
+  Edificio 3–5 en UI: hook central `useModoEdificio`, siete calculadoras sin
+  “Sugiéreme” en modo Edificio, aviso de solo metrado con planos, salida a modo
+  casa en `ProyectoActivoBar`, portada con dos caminos y `Edificio` sin promesa
+  de predimensionado. 201 tests verdes.
 
 ---
 

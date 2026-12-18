@@ -44,6 +44,13 @@
 Fuera de la envolvente de casa, la app no inventa una medida: genera un brief
 para el ingeniero o limita el flujo a metrar las medidas de los planos.
 
+**Comportamiento de UI vigente (Fase 1, 18/12/2026):** el modo Edificio se deriva
+de `proyectoActivo !== null` mediante `useModoEdificio`. Con un proyecto activo,
+las siete calculadoras ocultan o deshabilitan “Sugiéreme la medida” (incluida la
+guarda central de `PredimensionCard`), muestran `AvisoSoloMetrado` y permiten
+salir a modo casa desde `ProyectoActivoBar`; el motor y la versión de reglas
+`2026.12-f0.5` no cambian.
+
 ---
 
 ## 2. Cargas (RNE E.020)

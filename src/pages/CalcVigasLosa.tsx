@@ -2,6 +2,7 @@ import React, { Suspense, useState } from 'react';
 import { calcular } from '../engine/calc';
 import type { ResultadoCalculo } from '../engine/types';
 import { Resultado } from '../components/Resultado';
+import { AvisoSoloMetrado } from '../components/AvisoEdificio';
 import { ProyectoActivoBar } from '../components/ProyectoActivoBar';
 import { ViewerCargando } from '../components/ViewerCargando';
 import { ViewerEspera } from '../components/ViewerEspera';
@@ -12,6 +13,7 @@ import { predimensionarViga, predimensionarLosa } from '../engine/predimensionar
 import type { PredimensionViga, PredimensionLosa } from '../engine/predimensionar';
 import type { PrecargaCalculadora } from '../engine/modelo/precarga';
 import { useObraStore } from '../store/obraStore';
+import { useModoEdificio } from '../store/modoEdificio';
 import { FC_OPCIONES, FC_AYUDA } from '../utils/fcOpciones';
 import { getEtapa } from '../config/etapas';
 
@@ -29,6 +31,7 @@ const DIAMETROS = ['3/8', '1/2', '5/8', '3/4', '1/4'] as const;
 
 export const CalcVigas: React.FC<{ onBack: () => void; precarga?: PrecargaCalculadora }> = ({ onBack, precarga }) => {
   const pre = precarga?.etapa === 'vigas' ? precarga.valores : null;
+  const { esEdificio } = useModoEdificio();
   const [b, setB]         = useState(() => (pre ? String(pre.b) : ''));
   const [h, setH]         = useState(() => (pre ? String(pre.h) : ''));
   const [luz, setLuz]     = useState(() => (pre ? String(pre.luz) : ''));
@@ -60,6 +63,10 @@ export const CalcVigas: React.FC<{ onBack: () => void; precarga?: PrecargaCalcul
 
   function sugerirMedida() {
     setPredError(''); setSugerencia(null); setAplicado(false);
+    if (esEdificio) {
+      setPredError('Modo Edificio 3–5: solo metrado con planos. Ingresa la medida del plano.');
+      return;
+    }
     const l = Number(predLuz);
     if (!l || l <= 0) {
       setPredError('Escribe la luz de la viga en metros (ej. 4).');
@@ -72,6 +79,7 @@ export const CalcVigas: React.FC<{ onBack: () => void; precarga?: PrecargaCalcul
   }
 
   function aplicarMedida() {
+    if (esEdificio) return;
     if (!sugerencia || sugerencia.requiereIngeniero) return;
     setB(String(sugerencia.b));
     setH(String(sugerencia.h));
@@ -120,8 +128,13 @@ export const CalcVigas: React.FC<{ onBack: () => void; precarga?: PrecargaCalcul
 
       <PrecargaAviso precarga={precarga} />
 
+      {esEdificio && (
+        <AvisoSoloMetrado que="la base, el peralte, la luz y el acero de la viga" />
+      )}
+
       <button className="btn-ejemplo" onClick={cargarEjemplo}>📐 Ver un ejemplo</button>
 
+      {!esEdificio && (
       <PredimensionCard
         titulo="¿No sabes qué viga usar?"
         subtitulo="Te damos la sección y el acero de una viga de confinamiento para casa de 1–2 pisos."
@@ -164,6 +177,7 @@ export const CalcVigas: React.FC<{ onBack: () => void; precarga?: PrecargaCalcul
           </div>
         </div>
       </PredimensionCard>
+      )}
 
       {Number(b) > 0 && Number(h) > 0 && Number(luz) > 0 ? (
         <Suspense fallback={<ViewerCargando icon={etapaVigas.icon} titulo={etapaVigas.tituloVisor} />}>
@@ -297,6 +311,7 @@ export const CalcVigas: React.FC<{ onBack: () => void; precarga?: PrecargaCalcul
 // ─── Losa ──────────────────────────────────────────────────────────────────────
 export const CalcLosa: React.FC<{ onBack: () => void; precarga?: PrecargaCalculadora }> = ({ onBack, precarga }) => {
   const pre = precarga?.etapa === 'losa' ? precarga.valores : null;
+  const { esEdificio } = useModoEdificio();
   const [largo, setLargo]   = useState(() => (pre ? String(pre.largo) : ''));
   const [ancho, setAncho]   = useState(() => (pre ? String(pre.ancho) : ''));
   const [espesor, setEspesor] = useState<'auto'|17|20|22|25|30>(() =>
@@ -326,6 +341,10 @@ export const CalcLosa: React.FC<{ onBack: () => void; precarga?: PrecargaCalcula
 
   function sugerirMedida() {
     setPredError(''); setSugerencia(null); setAplicado(false);
+    if (esEdificio) {
+      setPredError('Modo Edificio 3–5: solo metrado con planos. Ingresa la medida del plano.');
+      return;
+    }
     const l = Number(predLargo);
     const a = Number(predAncho);
     if (!l || l <= 0 || !a || a <= 0) {
@@ -336,6 +355,7 @@ export const CalcLosa: React.FC<{ onBack: () => void; precarga?: PrecargaCalcula
   }
 
   function aplicarMedida() {
+    if (esEdificio) return;
     if (!sugerencia || sugerencia.requiereIngeniero) return;
     setLargo(String(Number(predLargo)));
     setAncho(String(Number(predAncho)));
@@ -380,8 +400,13 @@ export const CalcLosa: React.FC<{ onBack: () => void; precarga?: PrecargaCalcula
 
       <PrecargaAviso precarga={precarga} />
 
+      {esEdificio && (
+        <AvisoSoloMetrado que="el largo, el ancho, el espesor y el acero de la losa" />
+      )}
+
       <button className="btn-ejemplo" onClick={cargarEjemplo}>📐 Ver un ejemplo</button>
 
+      {!esEdificio && (
       <PredimensionCard
         titulo="¿No sabes cuánto va a medir el techo?"
         subtitulo="Con la luz de la vigueta te damos el espesor de losa aligerada y su acero."
@@ -421,6 +446,7 @@ export const CalcLosa: React.FC<{ onBack: () => void; precarga?: PrecargaCalcula
           </div>
         </div>
       </PredimensionCard>
+      )}
 
       {Number(largo) > 0 && Number(ancho) > 0 ? (
         <Suspense fallback={<ViewerCargando icon={etapaLosa.icon} titulo={etapaLosa.tituloVisor} />}>

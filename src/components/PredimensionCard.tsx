@@ -1,5 +1,6 @@
 import React from 'react';
 import type { PredimensionVista } from './predimensionVista';
+import { useModoEdificio } from '../store/modoEdificio';
 
 /**
  * Tarjeta compartida de predimensionado: el usuario da 1–3 datos, recibe una
@@ -30,7 +31,12 @@ export const PredimensionCard: React.FC<Props> = ({
   error,
   disabled,
   aplicado,
-}) => (
+}) => {
+  const { esEdificio } = useModoEdificio();
+  // Seguro central: en Edificio 3–5 nunca se muestra “Sugiéreme la medida”.
+  if (esEdificio) return null;
+
+  return (
   <div className="sugerir-card">
     <div className="sugerir-head">
       <div>
@@ -91,4 +97,5 @@ export const PredimensionCard: React.FC<Props> = ({
       </div>
     )}
   </div>
-);
+  );
+};

@@ -1,7 +1,44 @@
 # Metra Perú — estado para continuar
 
 Fecha de corte: 23/10/2026
-Última actualización: 18/12/2026 — F0.5 + UX de confianza; alcance 1–2 vs 3–5 explícito
+Última actualización: 18/12/2026 — Fases 0 y 1: alcance 1–2 vs 3–5 explícito en toda la app
+
+## Cambios 18/12/2026 — Fase 1: coherencia de alcance casa 1–2 vs Edificio 3–5
+
+- **Hook central `src/store/modoEdificio.ts`:** `proyectoActivoDe`, `esModoEdificio` y
+  `useModoEdificio` derivan el modo de `proyectoActivo !== null` (un id huérfano no
+  activa Edificio). Es la única fuente para calculadoras, tarjeta de sugerencia y
+  barra de contexto.
+- **Siete calculadoras alineadas (`CalcMuros`, `CalcVigas`, `CalcLosa`,
+  `CalcCimientos`, `CalcEscalera`, `CalcColumnas`, `CalcZapata`):** con proyecto de
+  edificio activo ocultan o deshabilitan “Sugiéreme la medida”, bloquean también
+  los handlers (`sugerirMedida`/`aplicarMedida`/`aplicarSugerencia`) y muestran
+  `AvisoSoloMetrado` con el recordatorio de usar las medidas del plano. Columnas y
+  Zapata abren en “Ya tengo la medida” con la puerta de sugerencia deshabilitada.
+- **Defensa central en `PredimensionCard`:** además del condicional de cada página,
+  la tarjeta devuelve `null` si `useModoEdificio().esEdificio`; `AvisoSoloMetrado`
+  es presentacional y se renderiza condicionado a `esEdificio`.
+- **`ProyectoActivoBar`:** indica “Modo Edificio 3–5 · solo metrado con planos”,
+  proyecto y piso activo, y agrega salida clara **“Salir a modo casa”**
+  (`setProyectoActivo(null)`).
+- **Portada y copy:** `App` presenta dos caminos explícitos (“Casa 1–2 pisos ·
+  Predimensiona y metra” y “Edificio 3–5 pisos · Metrado con planos”), renombra
+  las etapas a “Calculadoras por partida” y actualiza FAQ/título. `Edificio` deja
+  explícito que no predimensiona y elimina “Para 1–2 pisos usa las calculadoras
+  de casa”; `fcOpciones` cambia “245 · cargas altas / 3 pisos” por “245 · cargas
+  altas”; `ModeloWizard`, `ModeloTablero` y `MuroViewer3D` quedan en 1–2 vs 3–5.
+- **Pruebas nuevas:** `src/store/modoEdificio.test.ts` (selector puro: sin
+  proyecto, proyecto activo, id huérfano) y `src/pages/alcanceCalculadoras.test.tsx`
+  (SSR de las 7 calculadoras en ambos modos, bloqueo de Columnas/Zapata, barra con
+  salida a modo casa, copy de `Edificio` y dos caminos de la portada).
+- **Siguiente:** Fases 2–7 del plan senior (confianza/tests de respaldo y estados,
+  plano↔editor, accesibilidad/Modo Obra, cobertura de reglas F0.5, rendimiento/
+  offline y validación con ingeniero/legal). No tocar reglas del motor sin
+  validación de ingeniero.
+
+Verificado: `npx tsc --noEmit` OK, `npx vitest run` 201/201 (19 archivos),
+`npx oxlint src` 0, `npm run build` OK (warning preexistente de chunks >500 kB:
+`index` 602.40 kB y `viewerUtils` 571.27 kB). PDF académico local sin trackear.
 
 ## Cambios 18/12/2026 — F0.5, UX de confianza y alcance (Fase 0)
 
@@ -55,8 +92,8 @@ Fecha de corte: 23/10/2026
 - **Casa 1–2 pisos:** único modo con predimensionado orientativo automático.
 - **Edificio 3–5 pisos:** solo **metrado por piso con planos**; no se extiende
   `DatosCasa.pisos` a 3–5 ni se inventan reglas estructurales para edificios.
-  En Fase 1 (siguiente) todas las calculadoras bloquean “Sugiéreme” en modo
-  Edificio y se corrige el copy/nombres de portada, `Edificio`, `fcOpciones` y
+  La Fase 1 (18/12/2026) bloquea “Sugiéreme” en modo Edificio en todas las
+  calculadoras y corrige el copy/nombres de portada, `Edificio`, `fcOpciones` y
   `ProyectoActivoBar`.
 
 Verificado: `npx tsc --noEmit` OK, `npx vitest run` 192/192 (17 archivos),

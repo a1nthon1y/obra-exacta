@@ -411,6 +411,15 @@ para evitar dos fuentes de verdad. El respaldo incluye `casa` de forma opcional
 | **F4** | Wizard, clic en 3D, precarga exacta, "¿qué cambia si…?", móvil, respaldo v2 | 2 días | flujo completo en 375 px y 1440 px | ✅ 14/12/2026 |
 | **F0.5** | Endurecimiento normativo y confianza: solera/viga flexural, reacciones por continuidad, escalera incremental en balance, azotea accesible 200 kg/m², perfil manual S3, densidad con vanos netos, muros omitidos, respaldo validado, UX de estados obsoletos/borrador | 1 día | 192 tests, tsc/oxlint/build verdes | ✅ 18/12/2026 |
 
+**Estado Fase 1 de producto (18/12/2026):** `src/store/modoEdificio.ts` centraliza
+el modo derivado de `proyectoActivo !== null` (`useModoEdificio`). Las siete
+calculadoras ocultan o deshabilitan “Sugiéreme la medida” en modo Edificio, con
+guardas en handlers, aviso `AvisoSoloMetrado` (“solo metrado con planos”) y salida
+“Salir a modo casa” en `ProyectoActivoBar`; `PredimensionCard` tiene guarda
+central. La portada muestra dos caminos explícitos y `Edificio` aclara que no
+predimensiona. Pruebas nuevas de selector y render SSR de calculadoras/portada;
+total 201 tests.
+
 **Estado F2:** página `ModeloCasa` con tablero, plano 2D y volumen 3D SVG,
 resumen de medidas/chequeos, copia para ingeniero y botón para llevar la luz y
 el contexto a las calculadoras. El 3D es una vista del mismo `ModeloEstructural`;
@@ -478,8 +487,9 @@ planos/CAD/BIM.
 - **Ficha y wizard:** la ficha de cada tipo se arma sin `NaN`, abre la
   calculadora correcta (cimiento corrido vs zapata) y el wizard renderiza sus
   tres pasos y valida antes de escribir `casa`.
-- **Regresión:** los 192 tests actuales siguen pasando; las calculadoras
-  actuales no cambian de comportamiento.
+- **Regresión:** los 201 tests actuales siguen pasando; las calculadoras
+  actuales no cambian de comportamiento en modo casa y en modo Edificio solo
+  metran medidas del plano sin “Sugiéreme”.
 
 ---
 

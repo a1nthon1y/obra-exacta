@@ -95,7 +95,7 @@ export const ModeloTablero: React.FC<Props> = ({
           </button>
         ))}
       </div>
-      <div className="form-hint">Para 3 o más pisos, usa la sección Edificio.</div>
+      <div className="form-hint">Para 3–5 pisos, usa Edificio: solo metrado con planos.</div>
     </div>
 
     <div className="campo">

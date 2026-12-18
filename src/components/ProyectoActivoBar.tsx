@@ -1,5 +1,6 @@
 import React from 'react';
 import { useObraStore } from '../store/obraStore';
+import { useModoEdificio } from '../store/modoEdificio';
 
 /**
  * Contexto visible antes de calcular.
@@ -9,12 +10,11 @@ import { useObraStore } from '../store/obraStore';
  * sin que el usuario lo note.
  */
 export const ProyectoActivoBar: React.FC = () => {
-  const proyectos = useObraStore(s => s.proyectos);
-  const proyectoActivoId = useObraStore(s => s.proyectoActivoId);
+  const { proyectoActivo: proyecto } = useModoEdificio();
   const pisoActivo = useObraStore(s => s.pisoActivo);
   const setPisoActivo = useObraStore(s => s.setPisoActivo);
+  const setProyectoActivo = useObraStore(s => s.setProyectoActivo);
 
-  const proyecto = proyectos.find(p => p.id === proyectoActivoId);
   if (!proyecto) return null;
 
   return (
@@ -44,7 +44,7 @@ export const ProyectoActivoBar: React.FC = () => {
             letterSpacing: '0.04em',
           }}
         >
-          Proyecto activo
+          Modo Edificio 3–5 · solo metrado con planos
         </div>
         <div
           style={{
@@ -58,29 +58,44 @@ export const ProyectoActivoBar: React.FC = () => {
           🏢 {proyecto.nombre} · Piso {pisoActivo} de {proyecto.pisos}
         </div>
         <div style={{ fontSize: '0.7rem', color: 'var(--c-muted)', marginTop: 2 }}>
-          Las partidas que guardes quedarán en este piso.
+          Las partidas que guardes quedarán en este piso. Usa las medidas del plano.
         </div>
       </div>
 
-      <select
-        aria-label="Piso activo del proyecto"
-        value={pisoActivo}
-        onChange={e => setPisoActivo(Number(e.target.value))}
-        style={{
-          background: 'var(--c-field)',
-          border: '1.5px solid var(--c-border)',
-          borderRadius: 'var(--radius-sm)',
-          color: 'var(--c-text)',
-          fontFamily: 'inherit',
-          fontSize: '0.84rem',
-          padding: '7px 8px',
-          flexShrink: 0,
-        }}
-      >
-        {Array.from({ length: proyecto.pisos }, (_, i) => i + 1).map(n => (
-          <option key={n} value={n}>Piso {n}</option>
-        ))}
-      </select>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flexShrink: 0 }}>
+        <select
+          aria-label="Piso activo del proyecto"
+          value={pisoActivo}
+          onChange={e => setPisoActivo(Number(e.target.value))}
+          style={{
+            background: 'var(--c-field)',
+            border: '1.5px solid var(--c-border)',
+            borderRadius: 'var(--radius-sm)',
+            color: 'var(--c-text)',
+            fontFamily: 'inherit',
+            fontSize: '0.84rem',
+            padding: '7px 8px',
+            flexShrink: 0,
+          }}
+        >
+          {Array.from({ length: proyecto.pisos }, (_, i) => i + 1).map(n => (
+            <option key={n} value={n}>Piso {n}</option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={() => setProyectoActivo(null)}
+          title="Salir del proyecto de edificio y volver a las calculadoras de casa 1–2 pisos"
+          style={{
+            padding: '7px 10px',
+            fontSize: '0.76rem',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          Salir a modo casa
+        </button>
+      </div>
     </div>
   );
 };

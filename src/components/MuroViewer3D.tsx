@@ -781,7 +781,7 @@ export const MuroViewer3D: React.FC<Props> = ({
               <div style={{ fontSize: '0.72rem', color: '#cbd5e1', lineHeight: '1.4' }}>
                 • <strong>{fichaLad.soga.und_m2} ladrillos/m²</strong><br />
                 • {fichaLad.soga.mortero_m3} m³ mortero/m²<br />
-                • Uso: Muros perimétricos y portantes típicos en viviendas de 1-3 pisos.
+                • Uso: Muros perimétricos y portantes típicos en viviendas de 1–2 pisos.
               </div>
             </div>
 

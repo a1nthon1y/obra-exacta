@@ -2,6 +2,7 @@ import React, { Suspense, useState } from 'react';
 import { calcular } from '../engine/calc';
 import type { ResultadoCalculo } from '../engine/types';
 import { Resultado } from '../components/Resultado';
+import { AvisoSoloMetrado } from '../components/AvisoEdificio';
 import { ProyectoActivoBar } from '../components/ProyectoActivoBar';
 import { PrecargaAviso } from '../components/PrecargaAviso';
 import { ViewerCargando } from '../components/ViewerCargando';
@@ -11,6 +12,7 @@ import { vistaBase, SUELO_OPCIONES } from '../components/predimensionVista';
 import { predimensionarCimiento } from '../engine/predimensionar';
 import type { PredimensionCimiento } from '../engine/predimensionar';
 import { useObraStore } from '../store/obraStore';
+import { useModoEdificio } from '../store/modoEdificio';
 import type { PrecargaCalculadora } from '../engine/modelo/precarga';
 import { getEtapa } from '../config/etapas';
 
@@ -26,6 +28,7 @@ const EJEMPLO: Record<string, object> = {
 
 export const CalcCimientos: React.FC<{ onBack: () => void; precarga?: PrecargaCalculadora }> = ({ onBack, precarga }) => {
   const pre = precarga?.etapa === 'cimientos' ? precarga.valores : null;
+  const { esEdificio } = useModoEdificio();
   const [largo, setLargo]   = useState(() => (pre ? String(pre.largo) : ''));
   const [ancho, setAncho]   = useState(() => (pre ? String(pre.ancho) : ''));
   const [prof, setProf]     = useState(() => (pre ? String(pre.prof) : ''));
@@ -56,6 +59,10 @@ export const CalcCimientos: React.FC<{ onBack: () => void; precarga?: PrecargaCa
 
   function sugerirMedida() {
     setPredError(''); setSugerencia(null); setAplicado(false);
+    if (esEdificio) {
+      setPredError('Modo Edificio 3–5: solo metrado con planos. Ingresa la medida del plano.');
+      return;
+    }
     const largoTotal = Number(predLargo);
     if (!largoTotal || largoTotal <= 0) {
       setPredError('Escribe el largo total del cimiento en metros (ej. 30).');
@@ -68,6 +75,7 @@ export const CalcCimientos: React.FC<{ onBack: () => void; precarga?: PrecargaCa
   }
 
   function aplicarMedida() {
+    if (esEdificio) return;
     if (!sugerencia || sugerencia.requiereIngeniero) return;
     setLargo(String(Number(predLargo)));
     setAncho(String(sugerencia.ancho));
@@ -110,8 +118,13 @@ export const CalcCimientos: React.FC<{ onBack: () => void; precarga?: PrecargaCa
 
       <PrecargaAviso precarga={precarga} />
 
+      {esEdificio && (
+        <AvisoSoloMetrado que="el largo, el ancho, la profundidad y el alto del cimiento" />
+      )}
+
       <button className="btn-ejemplo" onClick={cargarEjemplo}>📐 Ver un ejemplo</button>
 
+      {!esEdificio && (
       <PredimensionCard
         titulo="¿No sabes qué tan ancho va el cimiento?"
         subtitulo="Con el largo y el tipo de suelo te damos una medida de obra para casa de 1–2 pisos."
@@ -172,6 +185,7 @@ export const CalcCimientos: React.FC<{ onBack: () => void; precarga?: PrecargaCa
           </div>
         </div>
       </PredimensionCard>
+      )}
 
       {Number(largo) > 0 && Number(ancho) > 0 && Number(prof) > 0 && Number(alto) > 0 ? (
         <Suspense fallback={<ViewerCargando icon={etapa.icon} titulo={etapa.tituloVisor} />}>

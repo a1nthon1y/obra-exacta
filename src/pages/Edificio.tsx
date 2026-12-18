@@ -108,16 +108,16 @@ export const Edificio: React.FC<Props> = ({ onBack, onIrCalculadoras, onVerObra 
     <div className="page">
       <div className="calc-header">
         <button className="btn-back" onClick={onBack}>←</button>
-        <div className="calc-title">🏢 Edificio / 3–5 pisos</div>
+        <div className="calc-title">🏢 Edificio 3–5 pisos · Metrado con planos</div>
       </div>
 
       <div className="sugerir-card">
         <div className="sugerir-head">
           <div>
-            <div className="sugerir-title">Para 3 a 5 pisos</div>
+            <div className="sugerir-title">Solo metrado, con planos del ingeniero</div>
             <div className="sugerir-sub">
-              La estructura la define un ingeniero. La app te ayuda a meter el material de sus planos,
-              piso por piso.
+              Para 3–5 pisos la app no predimensiona ni sugiere medidas: la estructura la define
+              un ingeniero colegiado. Aquí organizas y metras el material de sus planos, piso por piso.
             </div>
           </div>
           <span className="sugerir-beta">{proyectoActivo ? 'PROYECTO ACTIVO' : 'CON PLANOS'}</span>
@@ -159,7 +159,8 @@ export const Edificio: React.FC<Props> = ({ onBack, onIrCalculadoras, onVerObra 
                 ))}
               </div>
               <div className="form-hint">
-                Para 1–2 pisos usa las calculadoras de casa. Más de 5 pisos no lo cubrimos.
+                No predimensionamos edificios de 3–5 pisos: las medidas salen de los planos
+                aprobados por un ingeniero. Más de 5 pisos no lo cubrimos.
               </div>
             </div>
 
@@ -212,7 +213,7 @@ export const Edificio: React.FC<Props> = ({ onBack, onIrCalculadoras, onVerObra 
             >
               <div style={{ fontSize: '0.95rem', fontWeight: 700 }}>🏢 {proyectoActivo.nombre}</div>
               <div className="form-hint" style={{ marginTop: 2 }}>
-                {proyectoActivo.pisos} pisos · {etapasProyecto.length} partida{etapasProyecto.length === 1 ? '' : 's'} guardada{etapasProyecto.length === 1 ? '' : 's'}
+                {proyectoActivo.pisos} pisos · solo metrado con planos · {etapasProyecto.length} partida{etapasProyecto.length === 1 ? '' : 's'} guardada{etapasProyecto.length === 1 ? '' : 's'}
                 {etapasProyecto.length > 0 ? ` · S/ ${totalProyecto.toFixed(0)}` : ''}
               </div>
             </div>
@@ -327,7 +328,7 @@ export const Edificio: React.FC<Props> = ({ onBack, onIrCalculadoras, onVerObra 
         <p style={{ fontSize: '0.86rem', lineHeight: 1.5, margin: '6px 0 10px' }}>
           {proyectoActivo
             ? `Estás en ${proyectoActivo.nombre}, Piso ${pisoActivo}. Usa “Ya tengo la medida” en cada calculadora y guarda la partida.`
-            : 'Crea el proyecto arriba para que cada partida quede en su piso. Si no lo creas, la partida se guarda como casa.'}
+            : 'Crea el proyecto arriba para que cada partida quede en su piso y se meta en modo Edificio (solo medidas del plano). Si no lo creas, la partida se guarda como casa.'}
           {' '}Ingresa las medidas del plano; si los pisos son iguales, puedes repetir el cálculo
           cambiando solo el piso.
         </p>
@@ -344,8 +345,8 @@ export const Edificio: React.FC<Props> = ({ onBack, onIrCalculadoras, onVerObra 
           🧑‍🔧 No tengo planos todavía
         </div>
         <p style={{ fontSize: '0.86rem', lineHeight: 1.5, margin: '6px 0 10px' }}>
-          Para 3–5 pisos no improvises la estructura. Busca un ingeniero civil o estructural y
-          llévale estos datos.
+          Para 3–5 pisos no improvisamos la estructura ni usamos “Sugiéreme”. Busca un ingeniero
+          civil o estructural y llévale estos datos.
         </p>
         <ul style={{ margin: '0 0 12px', paddingLeft: 18, fontSize: '0.8rem', lineHeight: 1.55 }}>
           <li>Número de pisos: {pisosReferencia}.</li>
@@ -362,8 +363,9 @@ export const Edificio: React.FC<Props> = ({ onBack, onIrCalculadoras, onVerObra 
       </div>
 
       <p className="aviso-legal" style={{ marginTop: 16 }}>
-        La app no hace análisis sísmico ni firma planos. Para 3–5 pisos, el metrado se hace de los
-        planos aprobados por un ingeniero. No compres acero ni concreto de la estructura sin planos.
+        La app no predimensiona ni hace análisis sísmico ni firma planos. Para 3–5 pisos, el
+        metrado se hace de los planos aprobados por un ingeniero. No compres acero ni concreto de
+        la estructura sin planos.
       </p>
     </div>
   );

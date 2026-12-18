@@ -2,6 +2,7 @@ import React, { Suspense, useState } from 'react';
 import { calcular } from '../engine/calc';
 import type { ResultadoCalculo } from '../engine/types';
 import { Resultado } from '../components/Resultado';
+import { AvisoSoloMetrado } from '../components/AvisoEdificio';
 import { ProyectoActivoBar } from '../components/ProyectoActivoBar';
 import { PrecargaAviso } from '../components/PrecargaAviso';
 import { ViewerCargando } from '../components/ViewerCargando';
@@ -11,6 +12,7 @@ import { vistaBase } from '../components/predimensionVista';
 import { predimensionarMuro } from '../engine/predimensionar';
 import type { PredimensionMuro } from '../engine/predimensionar';
 import { useObraStore } from '../store/obraStore';
+import { useModoEdificio } from '../store/modoEdificio';
 import type { PrecargaCalculadora } from '../engine/modelo/precarga';
 import { getEtapa } from '../config/etapas';
 
@@ -22,6 +24,7 @@ const MuroViewer3D = React.lazy(() =>
 
 export const CalcMuros: React.FC<{ onBack: () => void; precarga?: PrecargaCalculadora }> = ({ onBack, precarga }) => {
   const pre = precarga?.etapa === 'muros' ? precarga.valores : null;
+  const { esEdificio } = useModoEdificio();
   const [largo, setLargo]       = useState(() => (pre ? String(pre.largo) : ''));
   const [alto, setAlto]         = useState(() => (pre ? String(pre.alto) : ''));
   const [descontarVanos, setDescontarVanos] = useState(
@@ -59,6 +62,10 @@ export const CalcMuros: React.FC<{ onBack: () => void; precarga?: PrecargaCalcul
 
   function sugerirMedida() {
     setPredError(''); setSugerencia(null); setAplicado(false);
+    if (esEdificio) {
+      setPredError('Modo Edificio 3–5: solo metrado con planos. Ingresa la medida del plano.');
+      return;
+    }
     const altoMuro = Number(predAlto);
     if (!altoMuro || altoMuro <= 0) {
       setPredError('Escribe la altura libre del muro en metros (ej. 2.5).');
@@ -68,6 +75,7 @@ export const CalcMuros: React.FC<{ onBack: () => void; precarga?: PrecargaCalcul
   }
 
   function aplicarMedida() {
+    if (esEdificio) return;
     if (!sugerencia || sugerencia.requiereIngeniero) return;
     setAlto(String(sugerencia.alto));
     setAparejo(sugerencia.aparejo);
@@ -137,8 +145,13 @@ export const CalcMuros: React.FC<{ onBack: () => void; precarga?: PrecargaCalcul
 
       <PrecargaAviso precarga={precarga} />
 
+      {esEdificio && (
+        <AvisoSoloMetrado que="el largo, el alto, el aparejo y el ladrillo del muro" />
+      )}
+
       <button className="btn-ejemplo" onClick={cargarEjemplo}>📐 Ver un ejemplo</button>
 
+      {!esEdificio && (
       <PredimensionCard
         titulo="¿No sabes qué muro usar?"
         subtitulo="Te damos el tipo de muro portante y revisamos la esbeltez para casa de 1–2 pisos."
@@ -166,6 +179,7 @@ export const CalcMuros: React.FC<{ onBack: () => void; precarga?: PrecargaCalcul
           <div className="form-hint">Es la altura del paño, sin contar la losa ni la viga solera.</div>
         </div>
       </PredimensionCard>
+      )}
 
       {/* Visualizador 3D y Técnico */}
       {Number(largo) > 0 && Number(alto) > 0 ? (

@@ -4,7 +4,7 @@ import { sugerirColumna } from '../engine/sugerir';
 import type { SugerenciaColumna } from '../engine/sugerir';
 import type { ResultadoCalculo } from '../engine/types';
 import { Resultado } from '../components/Resultado';
-import { AvisoEdificio } from '../components/AvisoEdificio';
+import { AvisoSoloMetrado } from '../components/AvisoEdificio';
 import { ProyectoActivoBar } from '../components/ProyectoActivoBar';
 import { PrecargaAviso } from '../components/PrecargaAviso';
 import { ViewerCargando } from '../components/ViewerCargando';
@@ -12,6 +12,7 @@ import { ViewerEspera } from '../components/ViewerEspera';
 import { FC_OPCIONES, FC_AYUDA } from '../utils/fcOpciones';
 import { getEtapa } from '../config/etapas';
 import { useObraStore } from '../store/obraStore';
+import { useModoEdificio } from '../store/modoEdificio';
 import type { PrecargaCalculadora } from '../engine/modelo/precarga';
 
 const etapa = getEtapa('columnas');
@@ -24,10 +25,7 @@ const DIAMETROS = ['3/8', '1/2', '5/8', '3/4', '1/4'] as const;
 
 export const CalcColumnas: React.FC<{ onBack: () => void; precarga?: PrecargaCalculadora }> = ({ onBack, precarga }) => {
   const pre = precarga?.etapa === 'columnas' ? precarga.valores : null;
-  const proyectos = useObraStore(s => s.proyectos);
-  const proyectoActivoId = useObraStore(s => s.proyectoActivoId);
-  const proyectoActivo = proyectos.find(p => p.id === proyectoActivoId) ?? null;
-  const esEdificio = proyectoActivo !== null;
+  const { esEdificio } = useModoEdificio();
 
   // Contexto compartido: la luz, el sistema y los pisos se escriben una vez y
   // los usan todas las calculadoras de predimensionado.
@@ -109,7 +107,7 @@ export const CalcColumnas: React.FC<{ onBack: () => void; precarga?: PrecargaCal
     setSugerirError('');
     setError('');
     if (esEdificio) {
-      setSugerirError('En un edificio de 3–5 pisos no damos una medida usual. Usa “Ya tengo la medida” con los planos aprobados por tu ingeniero.');
+      setSugerirError('Modo Edificio 3–5: solo metrado con planos. Usa “Ya tengo la medida” con los planos aprobados por tu ingeniero.');
       return;
     }
     const l = Number(luz);
@@ -160,10 +158,9 @@ export const CalcColumnas: React.FC<{ onBack: () => void; precarga?: PrecargaCal
 
       <PrecargaAviso precarga={precarga} />
 
-      <AvisoEdificio conProyecto={false}>
-        <strong>No usamos “Sugiéreme” en edificios de 3–5 pisos.</strong>{' '}
-        Ingresa la sección y el acero de los planos aprobados por tu ingeniero.
-      </AvisoEdificio>
+      {esEdificio && (
+        <AvisoSoloMetrado que="la sección, la altura y el acero de la columna" />
+      )}
 
       <button className="btn-ejemplo" onClick={cargarEjemplo}>📐 Ver un ejemplo</button>
 
